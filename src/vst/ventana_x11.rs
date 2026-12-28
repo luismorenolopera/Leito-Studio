@@ -43,8 +43,13 @@ struct Abierta {
 fn aguantar_errores() {
     use std::ffi::{c_int, c_void};
     type Aviso = Option<unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int>;
-    unsafe extern "C" fn anotar(_: *mut c_void, _: *mut c_void) -> c_int {
-        eprintln!("Un plugin hizo un pedido inválido a X11; se ignora");
+    unsafe extern "C" fn anotar(_: *mut c_void, e: *mut c_void) -> c_int {
+        static YA: AtomicBool = AtomicBool::new(false);
+        if !YA.swap(true, Relaxed) {
+            // XErrorEvent: después de cuatro palabras van el código del error y el del pedido.
+            let [error, pedido] = unsafe { *(e as *const u8).add(32).cast::<[u8; 2]>() };
+            eprintln!("Un plugin hizo un pedido inválido a X11 (error {error}, pedido {pedido}); este y los siguientes se ignoran");
+        }
         0
     }
     unsafe {

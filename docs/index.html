@@ -8,32 +8,55 @@
 <meta property="og:title" content="Leito Studio">
 <meta property="og:description" content="Un estudio para hacer música, con tutoriales que se practican en la página.">
 <meta property="og:image" content="https://luismorenolopera.github.io/Leito-Studio/leito.png">
-<meta name="theme-color" content="#f79a34">
+<meta name="theme-color" content="#182125">
 <link rel="icon" href="leito.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Ubuntu+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@300;400;500;700&family=Ubuntu+Mono:wght@400;700&display=swap">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
 <a class="saltar" href="#tutoriales">Ir a los tutoriales</a>
 
-<header class="portada">
+<header class="barra">
+  <a class="marca" href="#"><img src="leito.svg" width="30" height="30" alt="">Leito Studio</a>
   <nav aria-label="Secciones">
-    <a class="marca" href="#">Leito Studio</a>
     <a href="#tutoriales">Tutoriales</a>
     <a href="#instalar">Instalar</a>
     <a href="#ventana">La ventana</a>
     <a href="#atajos">Atajos</a>
     <a href="#ayuda">Problemas</a>
   </nav>
+  <div class="transporte">
+    <button type="button" class="transporte-tocar" aria-label="Tocar"></button>
+    <span class="ppm">98.0 ppm</span>
+    <span class="reloj" aria-hidden="true"><b>1:01</b></span>
+  </div>
+</header>
+
+<div class="ventana">
+<aside class="explorador">
+  <h2>Tutoriales</h2>
+  <div class="lecciones" role="tablist" aria-orientation="vertical" aria-label="Tutoriales"></div>
+  <div class="indice">
+    <h2>Guía</h2>
+    <a href="#en-windows">Instalar en Windows</a>
+    <a href="#en-linux">Instalar en Linux</a>
+    <a href="#ventana">La ventana, parte por parte</a>
+    <a href="#hacer">Otras cosas que vas a necesitar</a>
+    <a href="#atajos">Atajos</a>
+    <a href="#ayuda">Si algo no funciona</a>
+  </div>
+</aside>
+
+<main>
+<section class="portada">
   <div class="portada-texto">
     <h1>Aprende a hacer canciones tocando los botones</h1>
-    <p>Leito Studio es un programa para hacer música. Esta guía se practica aquí mismo: mueve los cuadros y Leito baila lo que armes.</p>
-    <p class="portada-botones"><a class="boton" href="#tutoriales">Empezar el primer tutorial</a> <a class="boton claro" href="#instalar">Instalar en Linux</a></p>
+    <p>Leito Studio es un programa para hacer música. Esta guía se practica aquí mismo: cambia los cuadros y Leito baila lo que armes.</p>
+    <p class="portada-botones"><a class="boton" href="#tutoriales">Empezar el primer tutorial</a> <a class="boton claro" href="#en-windows">Instalar en Windows</a> <a class="boton claro" href="#en-linux">Instalar en Linux</a></p>
   </div>
-  <div class="escenario">
-    <div class="gato"><svg id="leito" viewBox="0 0 512 512" role="img" aria-label="Leito, un gato atigrado naranja con audífonos">
+  <div class="gato"><svg id="leito" viewBox="0 0 512 512" role="img" aria-label="Leito, un gato atigrado naranja con audífonos">
   <defs>
     <clipPath id="cara"><path d="M256 122c98 0 166 62 166 158 0 104-76 164-166 164S90 384 90 280c0-96 68-158 166-158z"/></clipPath>
   </defs>
@@ -86,45 +109,60 @@
     <rect x="452" y="250" width="14" height="58" rx="7" fill="#ffd166"/>
   </g>
 </svg></div>
-    <div class="mesa mesa-portada"><div class="mesa-barra"></div><div class="mesa-cuerpo"></div></div>
-  </div>
-</header>
+  <div class="mesa mesa-portada"><div class="mesa-barra"></div><div class="mesa-cuerpo"></div></div>
+</section>
 
-<main>
 <section id="tutoriales">
   <h2>Tutoriales</h2>
-  <p class="intro">Van en orden, pero puedes entrar a cualquiera. Cada paso se marca solo cuando lo haces. Tu avance se guarda en este navegador.</p>
-  <div class="lecciones" role="tablist" aria-label="Tutoriales"></div>
+  <p class="intro">Van en orden, pero puedes entrar a cualquiera desde la lista. Cada paso se marca solo cuando lo haces, y tu avance se guarda en este navegador.</p>
   <div id="leccion" role="tabpanel" tabindex="-1"></div>
   <p class="voz" role="status" aria-live="polite"></p>
 </section>
 
 <section id="instalar">
-  <h2>Instalar en Linux</h2>
-  <p class="intro">Hace falta un procesador de 64 bits (x86-64) y una distribución de 2022 o más nueva. Los archivos están en la <a href="https://github.com/luismorenolopera/Leito-Studio/releases/latest">página de descargas</a>.</p>
+  <h2>Instalar</h2>
+  <p class="intro">Hace falta un computador de 64 bits (x86-64). Todos los archivos están también en la <a href="https://github.com/luismorenolopera/Leito-Studio/releases/latest">página de descargas</a>.</p>
+
+  <h3 id="en-windows">En Windows 10 u 11</h3>
   <div class="paquetes">
     <article>
-      <h3>Debian, Ubuntu o Mint</h3>
-      <p>Descarga el <b>.deb</b> y, en la carpeta donde quedó, ejecuta:</p>
-      <pre><code>sudo apt install ./leito-studio_*_amd64.deb</code></pre>
-      <p>Aparece en el menú de aplicaciones, y los proyectos <code>.guacha</code> se abren con doble clic.</p>
+      <h4>Instalador</h4>
+      <p>Descárgalo, ábrelo y sigue los pasos. No pide permisos de administrador, y los proyectos <code>.guacha</code> se abren con doble clic.</p>
+      <p><a class="boton" data-archivo="-instalador.exe" href="https://github.com/luismorenolopera/Leito-Studio/releases/latest">Descargar instalador</a></p>
+      <p>Para quitarlo, usa <b>Configuración → Aplicaciones</b>.</p>
     </article>
     <article>
-      <h3>Cualquier otra</h3>
-      <p>Descarga el <b>.AppImage</b>, dale permiso de ejecución y ábrelo:</p>
-      <pre><code>chmod +x Leito_Studio-*.AppImage
-./Leito_Studio-*.AppImage</code></pre>
-      <p>No instala nada: para quitarlo, borra el archivo.</p>
-    </article>
-    <article>
-      <h3>Sin permisos de administrador</h3>
-      <p>Descarga el <b>.tar.gz</b> y ejecuta su instalador, que solo toca tu carpeta personal:</p>
-      <pre><code>tar xzf leito-studio-*.tar.gz
-cd leito-studio-*/ && ./instalar.sh</code></pre>
-      <p>Para quitarlo: <code>./instalar.sh --quitar</code></p>
+      <h4>Portable</h4>
+      <p>Un ZIP que no instala nada: descomprímelo donde quieras, también en una memoria USB, y abre <b>Leito Studio.exe</b>.</p>
+      <p><a class="boton" data-archivo="-portable.zip" href="https://github.com/luismorenolopera/Leito-Studio/releases/latest">Descargar portable</a></p>
     </article>
   </div>
-  <p>En Windows, por ahora, se compila desde el código: instala <a href="https://rustup.rs">Rust</a> y ejecuta <code>cargo build --release</code>.</p>
+  <p class="nota">Windows puede avisar que protegió tu PC, porque el programa no tiene firma digital. Si lo descargaste de aquí, pulsa <b>Más información</b> y luego <b>Ejecutar de todas formas</b>.</p>
+
+  <h3 id="en-linux">En Linux</h3>
+  <p>Funciona en distribuciones de 2022 o más nuevas.</p>
+  <div class="paquetes">
+    <article>
+      <h4>Debian, Ubuntu o Mint</h4>
+      <p><a class="boton" data-archivo=".deb" href="https://github.com/luismorenolopera/Leito-Studio/releases/latest">Descargar .deb</a></p>
+      <p>En la carpeta donde quedó, ejecuta:</p>
+      <pre><code>sudo apt install ./leito-studio_*_amd64.deb</code></pre>
+    </article>
+    <article>
+      <h4>Cualquier otra</h4>
+      <p><a class="boton" data-archivo=".AppImage" href="https://github.com/luismorenolopera/Leito-Studio/releases/latest">Descargar AppImage</a></p>
+      <p>Dale permiso de ejecución y ábrelo. No instala nada: para quitarlo, borra el archivo.</p>
+      <pre><code>chmod +x Leito_Studio-*.AppImage
+./Leito_Studio-*.AppImage</code></pre>
+    </article>
+    <article>
+      <h4>Sin permisos de administrador</h4>
+      <p><a class="boton" data-archivo=".tar.gz" href="https://github.com/luismorenolopera/Leito-Studio/releases/latest">Descargar .tar.gz</a></p>
+      <p>Su instalador solo toca tu carpeta personal. Para quitarlo: <code>./instalar.sh --quitar</code></p>
+      <pre><code>tar xzf leito-studio-*.tar.gz
+cd leito-studio-*/ && ./instalar.sh</code></pre>
+    </article>
+  </div>
 </section>
 
 <section id="ventana">
@@ -166,6 +204,7 @@ cd leito-studio-*/ && ./instalar.sh</code></pre>
   </div>
 </section>
 </main>
+</div>
 
 <footer>
   <p><b>Leito Studio</b> El código está en <a href="https://github.com/luismorenolopera/Leito-Studio">GitHub</a>. VST es una marca de Steinberg Media Technologies GmbH.</p>

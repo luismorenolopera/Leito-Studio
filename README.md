@@ -5,9 +5,13 @@
 Un estudio para hacer música, escrito en Rust. Se trabaja con patrones, piano roll, arreglo y mezclador.
 Todos los sonidos los calcula el programa: no trae ni descarga grabaciones de nadie.
 
-**[Guía con tutoriales interactivos](https://luismorenolopera.github.io/Leito-Studio/)** · **[Descargar para Linux](https://github.com/luismorenolopera/Leito-Studio/releases/latest)**
+**[Guía con tutoriales interactivos](https://luismorenolopera.github.io/Leito-Studio/)** · **[Descargar para Windows y Linux](https://github.com/luismorenolopera/Leito-Studio/releases/latest)**
 
-## Instalarlo en Linux
+## Instalarlo
+
+En Windows 10 u 11, descarga el **instalador** (no pide permisos de administrador) o el ZIP **portable**. Como el programa no tiene firma digital, Windows puede avisar que protegió tu PC: **Más información → Ejecutar de todas formas**.
+
+### En Linux
 
 Hace falta un procesador de 64 bits (x86-64) y una distribución de 2022 o más nueva.
 

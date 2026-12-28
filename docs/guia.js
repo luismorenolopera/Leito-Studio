@@ -33,6 +33,23 @@ const ritmo = new Pasos(
 );
 $('.mesa-barra', portada).append(ritmo.boton, crear('<span class="tenue">98 ppm</span>'));
 
+// La barra de arriba manda sobre lo que esté sonando, como en el programa.
+{
+  const boton = $('.transporte-tocar');
+  const reloj = $('.reloj b');
+  const pintar = (si) => {
+    boton.innerHTML = si ? ICONO_PARAR : ICONO_TOCAR;
+    boton.setAttribute('aria-label', si ? 'Parar' : 'Tocar');
+    boton.classList.toggle('sonando', si);
+  };
+  boton.addEventListener('click', () => (Sonido.algoSuena() ? Sonido.parar() : ritmo.boton.alternar()));
+  Sonido.alAvanzar((k) => {
+    pintar(k !== null);
+    reloj.textContent = k === null ? '1:01' : `${Math.floor(k / 16) + 1}:${String((k % 16) + 1).padStart(2, '0')}`;
+  });
+  pintar(false);
+}
+
 // ---------- Tutoriales ----------
 
 const Avance = {
@@ -65,7 +82,7 @@ function pintarPestanas() {
   TUTORIALES.forEach((t, i) => {
     const b = crear(`<button type="button" role="tab" id="t-${t.id}" aria-controls="leccion" aria-selected="${t.id === abierta}" tabindex="${t.id === abierta ? 0 : -1}"><span class="numero">${hechos.has(t.id) ? '✓' : i + 1}</span><span>${t.titulo}<small>${hechos.has(t.id) ? 'Terminado' : t.minutos + ' min'}</small></span></button>`);
     b.classList.toggle('hecho', hechos.has(t.id));
-    b.addEventListener('click', () => abrir(t.id));
+    b.addEventListener('click', () => (abrir(t.id), $('#tutoriales').scrollIntoView()));
     pestanas.append(b);
   });
 }
@@ -135,6 +152,19 @@ function abrir(id) {
   const hechos = Avance.leer();
   abrir((TUTORIALES.find((t) => !hechos.has(t.id)) || TUTORIALES[0]).id);
 }
+
+// ---------- Descargas ----------
+
+// Los botones apuntan a la página de descargas; si GitHub responde, bajan el archivo directamente.
+fetch('https://api.github.com/repos/luismorenolopera/Leito-Studio/releases/latest')
+  .then((r) => (r.ok ? r.json() : { assets: [] }))
+  .then(({ assets }) =>
+    $$('[data-archivo]').forEach((a) => {
+      const f = assets.find((x) => x.name.endsWith(a.dataset.archivo));
+      if (f) a.href = f.browser_download_url;
+    }),
+  )
+  .catch(() => {});
 
 // ---------- Recorrido por la ventana ----------
 

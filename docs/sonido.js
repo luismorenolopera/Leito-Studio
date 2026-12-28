@@ -114,7 +114,12 @@ const Sonido = (() => {
     actual = null;
     clearInterval(a.pulso);
     a.alParar && a.alParar();
+    avisar(null);
   }
+
+  // Quien quiera saber por dónde va, suene lo que suene.
+  let oyente = null;
+  const avisar = (k) => oyente && oyente(k);
 
   /** toca({tempo, pasos, suena(k, t, dur), pinta(k), alParar()}): repite `pasos` semicorcheas. */
   function tocar(op) {
@@ -140,7 +145,7 @@ const Sonido = (() => {
     adelantar();
     const pintar = () => {
       if (actual !== yo) return;
-      while (porPintar.length && porPintar[0][1] <= ac.currentTime) yo.pinta(porPintar.shift()[0]);
+      while (porPintar.length && porPintar[0][1] <= ac.currentTime) avisar(porPintar[0][0]), yo.pinta(porPintar.shift()[0]);
       requestAnimationFrame(pintar);
     };
     pintar();
@@ -151,6 +156,8 @@ const Sonido = (() => {
     preparar,
     tocar,
     parar,
+    alAvanzar: (f) => (oyente = f),
+    algoSuena: () => !!actual,
     golpes,
     instrumentos,
     hz,

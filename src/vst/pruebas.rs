@@ -408,7 +408,9 @@ fn los_instalados_funcionan() {
         assert!(pico(&a[a.len() - 2000..]) < 0.01, "quedó algo sonando");
 
         // Un parámetro cambiado sobrevive a guardar y abrir.
-        let k = v.params().iter().find(|x| x.pasos == 0 && v.valor(x.id) > 0.0).unwrap().clone();
+        let todos = v.params();
+        let sirve = |x: &&ParamPlugin| x.pasos == 0;
+        let k = todos.iter().filter(sirve).find(|x| v.valor(x.id) > 0.0).or_else(|| todos.iter().find(sirve)).unwrap().clone();
         v.poner(k.id, 0.3);
         let quedo = v.valor(k.id);
         let e = v.estado();

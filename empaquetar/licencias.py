@@ -1,13 +1,13 @@
-"""Junta las licencias de las bibliotecas que van dentro del programa: python3 licencias.py SALIDA"""
+"""Junta las licencias de las bibliotecas que van dentro del programa: python3 licencias.py SALIDA [DESTINO]"""
 import json
 import subprocess
 import sys
 from pathlib import Path
 
 def cargo(*args):
-    return subprocess.run(["cargo", *args], check=True, capture_output=True, text=True).stdout
+    return subprocess.run(["cargo", *args], check=True, capture_output=True, text=True, encoding="utf8").stdout
 
-destino = "x86_64-unknown-linux-gnu"
+destino = sys.argv[2] if len(sys.argv) > 2 else "x86_64-unknown-linux-gnu"
 usados = set()
 for linea in cargo("tree", "-p", "leito-studio", "-e", "normal", "--target", destino, "--prefix", "none", "-f", "{p}").splitlines():
     nombre, version = linea.split()[:2]
