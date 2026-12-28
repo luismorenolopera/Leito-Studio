@@ -458,7 +458,7 @@ impl App {
         match p {
             Pendiente::Reemplazar(p, ruta) => self.reemplazar(*p, ruta),
             Pendiente::ElegirArchivo => {
-                if let Some(r) = rfd::FileDialog::new().add_filter("Proyecto de Leito Studio", &["guacha"]).pick_file() {
+                if let Some(r) = rfd::FileDialog::new().add_filter("Proyecto de Leito Studio", &EXTENSIONES).pick_file() {
                     match Proyecto::abrir(&r) {
                         Ok(p) => self.reemplazar(p, Some(r)),
                         Err(e) => self.avisar(e, true),
@@ -495,9 +495,15 @@ impl App {
     fn guardar(&mut self, como: bool) -> bool {
         let ruta = match (&self.ruta, como) {
             (Some(r), false) => Some(r.clone()),
-            _ => rfd::FileDialog::new().add_filter("Proyecto de Leito Studio", &["guacha"]).set_file_name(format!("{}.guacha", self.proy.nombre)).save_file(),
+            _ => rfd::FileDialog::new().add_filter("Proyecto de Leito Studio", &["leito"]).set_file_name(format!("{}.leito", self.proy.nombre)).save_file(),
         };
-        let Some(ruta) = ruta else { return false };
+        let Some(elegida) = ruta else { return false };
+        let ruta = con_extension(elegida.clone());
+        if ruta != elegida && ruta.exists() {
+            // La ventana del sistema preguntó por el nombre sin extensión: este archivo no se confirmó.
+            self.avisar(format!("Ya existe {}. Elige otro nombre.", ruta.display()), true);
+            return false;
+        }
         if let Some(n) = ruta.file_stem() {
             self.proy.nombre = n.to_string_lossy().to_string();
         }

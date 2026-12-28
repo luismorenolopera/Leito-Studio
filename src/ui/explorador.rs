@@ -86,12 +86,12 @@ impl App {
     pub(super) fn soltar_archivo(&mut self, r: PathBuf) {
         match r.extension().map(|x| x.to_string_lossy().to_lowercase()).as_deref() {
             Some("wav") => self.canal_de_archivo(r),
-            Some("guacha") => match Proyecto::abrir(&r) {
+            Some("leito" | "guacha") => match Proyecto::abrir(&r) {
                 Ok(p) => self.pedir(Pendiente::Reemplazar(Box::new(p), Some(r))),
                 Err(e) => self.avisar(e, true),
             },
             Some("vst3" | crate::vst::buscar::BIBLIOTECA) => self.plugin_de_archivo(r),
-            _ => self.avisar("Se pueden soltar archivos WAV, plugins VST y proyectos .guacha", true),
+            _ => self.avisar("Se pueden soltar archivos WAV, plugins VST y proyectos .leito", true),
         }
     }
 

@@ -32,7 +32,7 @@ fn main() -> eframe::Result {
     {
         vst::buscar::proceso_aparte(Path::new(archivo));
     }
-    // Sin ventana: leito-studio --exportar cancion.guacha salida.wav
+    // Sin ventana: leito-studio --exportar cancion.leito salida.wav
     if let [orden, entrada, salida] = &args[..]
         && orden == "--exportar"
     {

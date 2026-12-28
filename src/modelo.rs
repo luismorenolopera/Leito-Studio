@@ -346,6 +346,19 @@ pub const COLORES: [[u8; 3]; 10] = [
     [220, 205, 120],
 ];
 
+/// La extensión de los proyectos, y la de antes de la versión 0.3, que se sigue abriendo.
+pub const EXTENSIONES: [&str; 2] = ["leito", "guacha"];
+
+/// Le pone la extensión a un nombre que no la trae. Un punto cualquiera, como en «Demo 1.2», no cuenta.
+pub fn con_extension(ruta: std::path::PathBuf) -> std::path::PathBuf {
+    if ruta.extension().is_some_and(|x| EXTENSIONES.iter().any(|e| x.eq_ignore_ascii_case(e))) {
+        return ruta;
+    }
+    let mut n = ruta.into_os_string();
+    n.push(".leito");
+    n.into()
+}
+
 pub fn color_de(i: usize) -> [u8; 3] {
     COLORES[i % COLORES.len()]
 }
@@ -570,7 +583,7 @@ impl Proyecto {
     pub fn guardar(&self, ruta: &std::path::Path) -> Result<(), String> {
         let texto = serde_json::to_string(self).map_err(|e| e.to_string())?;
         // Primero a un archivo temporal: si algo falla, el proyecto anterior queda intacto.
-        let temporal = ruta.with_extension("guacha.tmp");
+        let temporal = ruta.with_extension("tmp-leito");
         std::fs::write(&temporal, texto).map_err(|e| e.to_string())?;
         std::fs::rename(&temporal, ruta).map_err(|e| e.to_string())
     }

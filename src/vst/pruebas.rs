@@ -151,7 +151,7 @@ fn el_estado_se_guarda_y_se_recupera() {
         e.capturar(&mut p);
         assert!(!e.tocado());
 
-        let r = std::env::temp_dir().join(format!("leito-{}-{:?}.guacha", std::process::id(), f.formato));
+        let r = std::env::temp_dir().join(format!("leito-{}-{:?}.leito", std::process::id(), f.formato));
         p.guardar(&r).unwrap();
         let otro = Proyecto::abrir(&r).unwrap();
         std::fs::remove_file(&r).unwrap();

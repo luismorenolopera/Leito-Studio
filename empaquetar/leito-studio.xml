@@ -2,6 +2,7 @@
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-leito-studio">
     <comment>Proyecto de Leito Studio</comment>
+    <glob pattern="*.leito"/>
     <glob pattern="*.guacha"/>
     <icon name="leito-studio"/>
   </mime-type>

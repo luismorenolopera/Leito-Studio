@@ -235,7 +235,7 @@ fn guardar_abrir_y_midi() {
     let p = crate::demo::cancion();
     let dir = std::env::temp_dir().join(format!("leito-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let ruta = dir.join("demo.guacha");
+    let ruta = dir.join("demo.leito");
     p.guardar(&ruta).unwrap();
     assert_eq!(Proyecto::abrir(&ruta).unwrap(), p);
     std::fs::write(&ruta, "{ esto no es").unwrap();
@@ -340,4 +340,10 @@ fn velocidad_del_motor() {
     println!("{veces:.1}x tiempo real");
     // Con 1x ya se cortaría; 4x deja margen para la ventana y otros programas.
     assert!(veces > 4.0, "solo {veces}x");
+}
+
+#[test]
+fn los_proyectos_terminan_en_leito() {
+    let r = |t: &str| con_extension(t.into()).to_string_lossy().to_string();
+    assert_eq!([r("Mi canción"), r("Demo 1.2"), r("a.leito"), r("vieja.guacha"), r("A.LEITO")], ["Mi canción.leito", "Demo 1.2.leito", "a.leito", "vieja.guacha", "A.LEITO"]);
 }

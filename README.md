@@ -48,7 +48,7 @@ En **Archivo → Ejemplos** hay más: *Neón en la Oriental* (house), *Páramo a
 - Grabación de guitarra, voz o cualquier entrada de audio, alineada con la canción.
 - Compatible con la pedalera Valeton GP-150: graba con efectos y en seco a la vez, reamplifica y le cambia los patches.
 - Mapa de conexiones: en Linux une equipos y programas arrastrando cables, como en qpwgraph.
-- Importar y exportar MIDI. Los proyectos se guardan en archivos `.guacha`.
+- Importar y exportar MIDI. Los proyectos se guardan en archivos `.leito`; los `.guacha` de versiones anteriores se siguen abriendo.
 
 ## Plugins VST
 
@@ -121,4 +121,4 @@ Lo primero prueba el motor de audio y lo segundo mide su velocidad (va aparte pa
 
 Las pruebas de plugins compilan dos propios, en `plugins-prueba`. Con plugins instalados: `LEITO_PLUGINS=carpeta cargo test --release instalados -- --ignored --nocapture`. El robot también prueba los propios si se le da una carpeta con ellos: `--robot CARPETA PLUGINS`.
 
-También exporta sin abrir ventana: `leito-studio --exportar cancion.guacha salida.wav`.
+También exporta sin abrir ventana: `leito-studio --exportar cancion.leito salida.wav`.
