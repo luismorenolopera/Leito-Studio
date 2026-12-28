@@ -125,8 +125,9 @@ impl App {
             g.ajustes.entrada = Some(e.id.clone());
             g.entrada = None;
         }
-        if g.ajustes.midi.is_none() {
-            g.ajustes.midi = g.puertos.iter().find(|p| pedalera::es_gp150(p)).cloned();
+        // En Linux el nombre del puerto trae un número que cambia al reconectarla.
+        if g.ajustes.midi.as_ref().is_none_or(|m| pedalera::es_gp150(m) && !g.puertos.contains(m)) {
+            g.ajustes.midi = g.puertos.iter().find(|p| pedalera::es_gp150(p)).cloned().or(g.ajustes.midi.take());
         }
         if g.pedal.is_none() {
             self.conectar_pedalera();

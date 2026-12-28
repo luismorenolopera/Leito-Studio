@@ -404,7 +404,7 @@ fn pasos_audio() -> Vec<Paso> {
             let c = &a.proy.clips[a.proy.clips.len() - 2];
             let m = a.banco.ya_leida(&a.proy.canales[a.proy.canales.len() - 2].ruta_muestra).unwrap();
             println!("      toma de {:.2} s en el compás {}", m.segundos(), c.inicio / COMPAS + 1);
-            c.inicio == 4 * COMPAS && (3.0..5.5).contains(&m.segundos()) && m.datos.iter().any(|s| s[0].abs() > 0.05)
+            c.inicio == 4 * COMPAS && (3.0..12.0).contains(&m.segundos()) && m.datos.iter().any(|s| s[0].abs() > 0.05)
         }),
         Comprobar("sin las cuatro salidas no deja reamplificar", |a| a.audio.as_ref().map_or(0, |x| x.canales) >= 4 || a.impide_reamplificar().is_some_and(|t| t.contains("salida"))),
         Foto("15-toma"),

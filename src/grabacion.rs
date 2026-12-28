@@ -87,7 +87,22 @@ fn describir(d: &cpal::Device) -> Option<Equipo> {
 pub fn equipos(entradas: bool) -> Vec<Equipo> {
     let h = cpal::default_host();
     let lista: Vec<cpal::Device> = if entradas { h.input_devices().map(|d| d.collect()) } else { h.output_devices().map(|d| d.collect()) }.unwrap_or_default();
-    lista.iter().filter_map(describir).collect()
+    lista.iter().filter_map(describir).filter(|e| cfg!(windows) || sirve_en_linux(&e.id)).collect()
+}
+
+/// ALSA muestra cada tarjeta muchas veces. Sirve la variante `plughw`, que convierte formatos: muchas interfaces USB
+/// de 24 bits, como la GP-150, usan uno que no se puede abrir directamente.
+fn sirve_en_linux(id: &str) -> bool {
+    let pcm = id.split_once(':').map_or(id, |x| x.1);
+    let numerada = |t: &str| t.starts_with(|c: char| c.is_ascii_digit());
+    ["pipewire", "pulse", "jack"].contains(&pcm) || pcm.strip_prefix("plughw:CARD=").is_some_and(|t| !numerada(t))
+}
+
+/// Los errores más comunes, dichos de forma que se puedan resolver.
+fn explicar(e: impl std::fmt::Display) -> String {
+    let t = e.to_string();
+    let bajo = t.to_lowercase();
+    if bajo.contains("busy") || bajo.contains("in use") || bajo.contains("another") { "Otro programa está usando este equipo. Ciérralo, o desconéctalo de él, y pulsa Actualizar.".into() } else { t }
 }
 
 /// Busca un equipo por su identificador; sin él, el predeterminado del sistema.
@@ -103,15 +118,17 @@ pub fn buscar(entrada: bool, id: Option<&str>) -> Result<cpal::Device, String> {
 /// La configuración del sistema, salvo en la pedalera: ahí se pide la que tenga más canales, porque la seca y la
 /// reamplificación van en los que un programa corriente no usa.
 pub fn configurar(d: &cpal::Device, entrada: bool) -> Result<cpal::SupportedStreamConfig, String> {
-    let normal = if entrada { d.default_input_config() } else { d.default_output_config() }.map_err(|e| e.to_string())?;
+    let normal = if entrada { d.default_input_config() } else { d.default_output_config() }.map_err(explicar)?;
     if !describir(d).is_some_and(|e| crate::pedalera::es_gp150(&e.nombre)) {
         return Ok(normal);
     }
     let todas: Vec<cpal::SupportedStreamConfigRange> = if entrada { d.supported_input_configs().map(|c| c.collect()) } else { d.supported_output_configs().map(|c| c.collect()) }.unwrap_or_default();
+    // `plughw` acepta cualquier cantidad; más de los que hay los mezclaría.
+    let hay = if entrada { 6 } else { 4 };
     let formatos = [SampleFormat::F32, SampleFormat::I32, SampleFormat::I24, SampleFormat::I16];
     let mejor = todas
         .into_iter()
-        .filter(|c| c.channels() > normal.channels() && c.channels() <= 6)
+        .filter(|c| c.channels() > normal.channels() && c.channels() <= hay)
         .filter_map(|c| Some((formatos.iter().position(|f| *f == c.sample_format())?, c.try_with_sample_rate(48_000)?)))
         .min_by_key(|(f, c)| (std::cmp::Reverse(c.channels()), *f));
     Ok(mejor.map_or(normal, |m| m.1))
@@ -230,7 +247,7 @@ where
         |e| eprintln!("Entrada de audio: {e}"),
         None,
     )
-    .map_err(|e| e.to_string())
+    .map_err(explicar)
 }
 
 /// Lo que se puede grabar de un equipo, con el nombre de cada opción.
@@ -302,6 +319,16 @@ mod pruebas {
             }
         }
         println!("MIDI: {:?}", crate::pedalera::puertos());
+    }
+
+    #[test]
+    fn en_linux_cada_tarjeta_sale_una_vez() {
+        let todas = [
+            "alsa:default", "alsa:pipewire", "alsa:sysdefault:CARD=GP150", "alsa:front:CARD=GP150,DEV=0", "alsa:dsnoop:CARD=GP150,DEV=0", "alsa:hw:CARD=GP150,DEV=0", "alsa:plughw:CARD=GP150,DEV=0",
+            "alsa:hw:CARD=2,DEV=0", "alsa:plughw:CARD=2,DEV=0",
+        ];
+        assert_eq!(todas.into_iter().filter(|t| sirve_en_linux(t)).collect::<Vec<_>>(), ["alsa:pipewire", "alsa:plughw:CARD=GP150,DEV=0"]);
+        assert!(explicar("Device or resource BUSY").contains("Otro programa"));
     }
 
     #[test]
