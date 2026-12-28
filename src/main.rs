@@ -55,6 +55,14 @@ fn main() -> eframe::Result {
     let abrir = args.first().filter(|a| !a.starts_with("--")).map(PathBuf::from);
     let opciones = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_app_id("leito-studio").with_icon(icono()).with_inner_size([1440.0, 860.0]).with_min_inner_size([1240.0, 700.0]),
+        #[cfg(windows)]
+        event_loop_builder: Some(Box::new(|b| {
+            use winit::platform::windows::EventLoopBuilderExtWindows;
+            b.with_msg_hook(|_| {
+                vst::ventana::rescatar_principal();
+                false
+            });
+        })),
         ..Default::default()
     };
     eframe::run_native("Leito Studio", opciones, Box::new(move |cc| Ok(Box::new(ui::App::nueva(cc, abrir, robot)))))

@@ -278,6 +278,7 @@ impl IPlugFrameTrait for Marco {
     unsafe fn resizeView(&self, vista: *mut IPlugView, r: *mut ViewRect) -> tresult {
         let (Some(v), false) = (unsafe { vst3::ComRef::from_raw(vista) }, r.is_null()) else { return kInvalidArgument };
         let (w, h) = unsafe { ((*r).right - (*r).left, (*r).bottom - (*r).top) };
+        self.buzon.pidio.store(true, Relaxed);
         self.buzon.ajustando.store(true, Relaxed);
         ventana::medir(self.buzon.hwnd(), w, h);
         // El plugin espera la respuesta antes de volver de aquí.

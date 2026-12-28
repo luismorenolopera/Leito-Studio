@@ -1051,6 +1051,8 @@ impl eframe::App for App {
         }
         // Mientras suena se dibuja seguido; en reposo basta con revisar de vez en cuando.
         let vivo = self.tocando() || self.tablero.voces.load(Relaxed) > 0 || self.exportando.is_some() || self.aviso.is_some() || self.robot.is_some() || self.plug.ocupado() || self.grab.ocupado() || self.arriba == Arriba::Conexiones || self.niveles[0][0] > 1e-3;
-        ctx.request_repaint_after(std::time::Duration::from_millis(if vivo { 16 } else { 250 }));
+        let espera = std::time::Duration::from_millis(if vivo { 16 } else { 250 });
+        ctx.request_repaint_after(espera);
+        crate::vst::ventana::proximo_cuadro(espera);
     }
 }

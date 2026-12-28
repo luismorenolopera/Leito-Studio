@@ -67,6 +67,8 @@ pub(super) struct Buzon {
     pub ventana: AtomicU64,
     /// Con esto no se atiende el WM_SIZE que provoca el propio plugin.
     pub ajustando: AtomicBool,
+    /// Si pidió un tamaño mientras se abría. Ese vale más que el que diga después, que puede estar viejo.
+    pub pidio: AtomicBool,
 }
 
 impl Buzon {
@@ -79,6 +81,7 @@ impl Buzon {
             hilo: std::thread::current().id(),
             ventana: AtomicU64::new(0),
             ajustando: AtomicBool::new(false),
+            pidio: AtomicBool::new(false),
         })
     }
 
@@ -164,6 +167,9 @@ unsafe impl Sync for Plugin {}
 
 impl Plugin {
     pub fn crear(ficha: &Ficha, estado: &[u8], fs: f32, exporta: bool) -> Result<Arc<Self>, String> {
+        // Los plugins que vienen con el programa se encuentran aunque el proyecto sea de otro computador.
+        let propio = Path::new(&ficha.ruta).file_name().filter(|_| !Path::new(&ficha.ruta).exists()).and_then(buscar::incluido);
+        let ficha = &propio.map_or_else(|| ficha.clone(), |r| Ficha { ruta: r.to_string_lossy().into(), ..ficha.clone() });
         let buzon = Buzon::nuevo();
         let f: Box<dyn Motorcito> = match ficha.formato {
             Formato::Vst3 => Box::new(v3::V3::nuevo(ficha, estado, fs, exporta, buzon.clone())?),
@@ -433,6 +439,11 @@ impl Estante {
         let p = self.vivo(id).ok_or("El plugin no está abierto")?.clone();
         self.ventanas.insert(id, ventana::Ventana::abrir(p, titulo, duena)?);
         Ok(())
+    }
+
+    /// Si cada ventana cabe en la pantalla y muestra todo lo que dibuja su plugin.
+    pub fn ventanas_enteras(&self) -> bool {
+        self.ventanas.values().all(|v| v.entera())
     }
 
     pub fn ventanas_abiertas(&self) -> usize {

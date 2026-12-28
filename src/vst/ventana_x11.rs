@@ -152,6 +152,9 @@ pub fn medir(m: Manija, w: i32, alto: i32) {
     let _ = p.x.sync();
 }
 
+/// En X11 cada plugin atiende sus propios mensajes y no le quita cuadros a la principal.
+pub fn proximo_cuadro(_: std::time::Duration) {}
+
 pub struct Ventana {
     m: Manija,
     plugin: Arc<Plugin>,
@@ -198,6 +201,7 @@ impl Ventana {
         // Con el tamaño que se sepa hasta ahora.
         medir(m, w, h);
         p.mostrar(v);
+        ventana.plugin.buzon.pidio.store(false, Relaxed);
         ventana.plugin.f.poner_vista(m)?;
         ventana.tomar_medida();
         Ok(ventana)
@@ -209,7 +213,9 @@ impl Ventana {
         if let Some(a) = p.abiertas.lock().unwrap().get_mut(&id(self.m)) {
             a.fija = !estira;
         }
-        medir(self.m, w, h);
+        if !self.plugin.buzon.pidio.load(Relaxed) {
+            medir(self.m, w, h);
+        }
         self.sin_medida.set(None);
         true
     }
@@ -236,6 +242,20 @@ impl Ventana {
             self.plugin.f.estirar_vista(w, h);
         }
         self.cerrada.get()
+    }
+
+    /// Si la ventana mide lo que dice el plugin. Dónde queda lo decide el escritorio.
+    pub fn entera(&self) -> bool {
+        let Some(p) = pantalla() else { return false };
+        let a = p.abiertas.lock().unwrap().get(&id(self.m)).copied().unwrap_or_default();
+        let hijo = || {
+            let h = *p.x.query_tree(id(self.m)).ok()?.reply().ok()?.children.first()?;
+            let g = p.x.get_geometry(h).ok()?.reply().ok()?;
+            Some((g.width as i32, g.height as i32))
+        };
+        let hijo = hijo();
+        println!("      ventana {:?}, plugin {hijo:?}", a.tam);
+        hijo.is_none_or(|h| h == a.tam)
     }
 
     pub fn al_frente(&self) {

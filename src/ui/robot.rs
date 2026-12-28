@@ -18,6 +18,11 @@ enum Paso {
     Comprobar(&'static str, fn(&App) -> bool),
 }
 
+thread_local! {
+    /// Desde cuándo se cuentan los cuadros y cuántos van.
+    static RITMO: std::cell::Cell<Option<(std::time::Instant, u32)>> = const { std::cell::Cell::new(None) };
+}
+
 pub struct Robot {
     carpeta: PathBuf,
     pasos: std::collections::VecDeque<Paso>,
@@ -99,7 +104,7 @@ impl Robot {
             clic(|a| (a.zonas["ultimo ejemplo"].center(), a.zonas["ultimo ejemplo"].center()), Izq),
             Comprobar("el submenú abre el ejemplo", |a| a.proy.nombre == demo::EJEMPLOS.last().unwrap().0),
             Espera(8),
-            Comprobar("y sus plugins quedan abiertos, si están instalados", |a| demo::surge().is_none() || a.plug.estante.vivos.values().flatten().count() == a.proy.plugins().count()),
+            Comprobar("y sus plugins quedan abiertos, si están instalados", |a| a.proy.plugins().any(|d| !std::path::Path::new(&d.ficha.ruta).exists()) || a.plug.estante.vivos.values().flatten().count() == a.proy.plugins().count()),
             Hacer(|a| {
                 a.mandar(Orden::IrA(32 * COMPAS));
                 a.alternar();
@@ -111,6 +116,27 @@ impl Robot {
                 a.niveles[0][0] > 0.05 && c < 0.7
             }),
             Foto("0-ultimo-ejemplo"),
+            // Con la ventana de un plugin abierta, la principal se sigue dibujando.
+            Hacer(|a| {
+                if !a.tocando() {
+                    a.mandar(Orden::IrA(32 * COMPAS));
+                    a.alternar();
+                }
+                let d = a.proy.plugins().next().map(|d| (d.id, d.ficha.nombre.clone()));
+                if let Some((id, n)) = d.filter(|d| a.plug.estante.vivo(d.0).is_some()) {
+                    a.abrir_plugin(id, &n);
+                }
+            }),
+            Segundos(1.0),
+            Hacer(|_| RITMO.set(Some((std::time::Instant::now(), 0)))),
+            Segundos(3.0),
+            Comprobar("con la ventana de un plugin abierta el programa se sigue dibujando", |_| {
+                let (t, n) = RITMO.take().unwrap();
+                let r = n as f32 / t.elapsed().as_secs_f32();
+                println!("      {r:.0} cuadros por segundo");
+                r > 10.0
+            }),
+            Comprobar("la ventana del plugin se ve entera", |a| a.plug.estante.ventanas_enteras()),
             // Un proyecto nuevo, hecho a mano.
             Hacer(|a| {
                 a.reemplazar(demo::plantilla(), None);
@@ -250,6 +276,13 @@ impl Robot {
         if std::env::var_os("LEITO_BUCLE").is_some() {
             pasos.extend(pasos_bucle());
         }
+        if std::env::var_os("LEITO_VENTANA").is_some() {
+            // Solo el último ejemplo con la ventana de su plugin.
+            let a = pasos.iter().position(|p| matches!(p, Paso::Foto("4-piano"))).unwrap();
+            let b = pasos.iter().position(|p| matches!(p, Paso::Comprobar("la ventana del plugin se ve entera", _))).unwrap();
+            pasos = pasos.drain(a..=b).collect();
+            pasos.push_front(Paso::Segundos(4.0));
+        }
         Robot { carpeta, pasos, pendientes: Default::default(), espera: 0, hasta: None, fallos: 0, modificadores: Modifiers::NONE }
     }
 }
@@ -289,7 +322,7 @@ fn pasos_plugins() -> Vec<Paso> {
             a.buscar_plugins(true, false);
         }),
         Segundos(6.0),
-        Comprobar("la búsqueda encuentra los tres plugins", |a| a.fichas().iter().map(|f| f.nombre.as_str()).eq(["Prueba Dos", "Prueba Ganancia", "Prueba Tres"])),
+        Comprobar("la búsqueda encuentra los tres plugins", |a| a.fichas().iter().map(|f| f.nombre.as_str()).filter(|n| !["El Leito Lama", "Leito Robot"].contains(n)).eq(["Prueba Dos", "Prueba Ganancia", "Prueba Tres"])),
         Comprobar("y explica los que no sirven, aunque se caigan", |a| {
             let mal: Vec<_> = a.plug.catalogo.fallidos().map(|f| f.1.as_str()).collect();
             mal.len() == 2 && mal.iter().any(|m| m.contains("Se cayó")) && mal.iter().any(|m| m.contains("32 bits"))
@@ -580,6 +613,7 @@ fn escribir_png(ruta: PathBuf, i: &ColorImage) {
 
 pub fn intervenir(app: &mut App, ctx: &egui::Context, crudo: &mut RawInput) {
     let Some(mut r) = app.robot.take() else { return };
+    RITMO.set(RITMO.get().map(|(t, n)| (t, n + 1)));
     // Lo que haga la persona con el ratón mientras tanto no cuenta.
     crudo.events.retain(|e| !matches!(e, Event::PointerMoved(_) | Event::PointerButton { .. } | Event::PointerGone | Event::Key { .. } | Event::Text(_) | Event::ModifiersChanged(_) | Event::MouseWheel { .. }));
     if let Some(e) = r.pendientes.pop_front() {
