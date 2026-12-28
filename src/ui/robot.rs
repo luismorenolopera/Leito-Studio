@@ -241,6 +241,10 @@ impl Robot {
         if carpeta_plugins().is_some() {
             pasos.extend(pasos_plugins());
         }
+        pasos.extend(pasos_audio());
+        if std::env::var_os("LEITO_BUCLE").is_some() {
+            pasos.extend(pasos_bucle());
+        }
         Robot { carpeta, pasos, pendientes: Default::default(), espera: 0, hasta: None, fallos: 0, modificadores: Modifiers::NONE }
     }
 }
@@ -331,6 +335,91 @@ fn pasos_plugins() -> Vec<Paso> {
         Espera(10),
     ]);
     v
+}
+
+/// Con `LEITO_BUCLE=1`, y la entrada predeterminada recibiendo lo que sale: graba un golpe y mide si queda a tiempo.
+fn pasos_bucle() -> Vec<Paso> {
+    use Paso::*;
+    vec![
+        Hacer(|a| {
+            let mut p = Proyecto::vacio();
+            p.agregar_canal(crate::preajustes::buscar("Bombo seco").canal([240, 180, 60]));
+            // A 120 ppm, el paso 5 suena a los 0,5 segundos.
+            p.patrones[0].notas[0].push(Nota { inicio: PPN, duracion: PASO, tono: TONO_BASE, fuerza: 1.0 });
+            p.clips.push(Clip { pista: 0, inicio: 0, duracion: COMPAS, desfase: 0, contenido: Contenido::Patron(0) });
+            a.reemplazar(p, None);
+            a.grab.bucle();
+        }),
+        Segundos(1.0),
+        Hacer(|a| a.alternar_grabacion()),
+        Segundos(2.5),
+        Hacer(|a| a.alternar_grabacion()),
+        Espera(20),
+        Comprobar("lo grabado de verdad queda a tiempo", |a| {
+            let Some(m) = a.proy.canales.get(1).and_then(|c| a.banco.ya_leida(&c.ruta_muestra)) else { return false };
+            let pico = m.datos.iter().fold(0f32, |p, s| p.max(s[0].abs()));
+            let golpe = m.datos.iter().position(|s| s[0].abs() > pico * 0.2).unwrap_or(0) as f32 / m.fs;
+            println!("      pico {pico:.3}; el golpe quedó corrido {:.1} ms", (golpe - 0.5) * 1000.0);
+            pico > 0.05 && (golpe - 0.5).abs() < 0.03
+        }),
+        Hacer(|a| a.reemplazar(Proyecto::vacio(), None)),
+        Espera(5),
+    ]
+}
+
+/// Grabar y manejar la GP-150, con una pedalera simulada.
+fn pasos_audio() -> Vec<Paso> {
+    use Paso::*;
+    use PointerButton::Primary as Izq;
+    const NO: Modifiers = Modifiers::NONE;
+    vec![
+        Tecla(Key::Escape, NO),
+        Tamano(1440.0, 860.0),
+        Hacer(|a| {
+            let mut p = demo::cancion();
+            p.cambios_patch = vec![(4, 12), (5, 130)];
+            a.reemplazar(p, None);
+            a.poner_modo(true);
+            a.arriba = Arriba::Arreglo;
+            a.abajo = Abajo::Canales;
+            a.v_arreglo = Vista { x: 0.0, y: 0.0, zoom: 0.075 };
+            a.grab.simular(a.tablero.clone());
+            a.mandar(Orden::IrA(4 * COMPAS));
+        }),
+        Segundos(0.5),
+        Foto("13-audio"),
+        Comprobar("parada no cambia el patch", |a| a.grab.mensajes() == 0),
+        Arrastrar(|a| (a.zonas["grabar audio"].center(), a.zonas["grabar audio"].center()), Izq, NO),
+        Segundos(3.0),
+        Foto("14-grabando"),
+        Comprobar("graba mientras suena la canción", |a| a.tocando() && a.grab.grabando().is_some_and(|s| s > 2.0) && a.niveles[0][0] > 0.05),
+        Comprobar("la pedalera recibe los cambios de patch", |a| a.grab.mensajes() == if a.posicion() >= 5.0 * COMPAS as f32 { 4 } else { 2 }),
+        Tecla(Key::F8, NO),
+        Espera(20),
+        Comprobar("F8 termina y quedan la toma y la seca, silenciada", |a| {
+            let n = a.proy.canales.len();
+            a.grab.grabando().is_none() && !a.tocando() && !a.proy.canales[n - 2].silencio && a.proy.canales[n - 1].silencio && a.proy.canales[n - 1].nombre.contains("seca")
+        }),
+        Comprobar("la toma empieza donde empezó la canción y dura lo que sonó", |a| {
+            let c = &a.proy.clips[a.proy.clips.len() - 2];
+            let m = a.banco.ya_leida(&a.proy.canales[a.proy.canales.len() - 2].ruta_muestra).unwrap();
+            println!("      toma de {:.2} s en el compás {}", m.segundos(), c.inicio / COMPAS + 1);
+            c.inicio == 4 * COMPAS && (3.0..5.5).contains(&m.segundos()) && m.datos.iter().any(|s| s[0].abs() > 0.05)
+        }),
+        Comprobar("sin las cuatro salidas no deja reamplificar", |a| a.audio.as_ref().map_or(0, |x| x.canales) >= 4 || a.impide_reamplificar().is_some_and(|t| t.contains("salida"))),
+        Foto("15-toma"),
+        Tecla(Key::Z, Modifiers::COMMAND),
+        Comprobar("Ctrl+Z quita la toma", |a| a.proy.canales.len() == demo::cancion().canales.len()),
+        Hacer(|a| {
+            a.mover_historial(false);
+            for c in &a.proy.canales {
+                if c.ruta_muestra.contains("leito-tomas") {
+                    let _ = std::fs::remove_file(&c.ruta_muestra);
+                }
+            }
+        }),
+        Espera(5),
+    ]
 }
 
 fn escribir_png(ruta: PathBuf, i: &ColorImage) {

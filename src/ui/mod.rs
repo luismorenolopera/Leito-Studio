@@ -3,6 +3,7 @@
 mod arreglo;
 mod canales;
 mod explorador;
+mod grabar;
 mod inspector;
 mod mezclador;
 mod piano;
@@ -80,6 +81,8 @@ pub struct App {
     _midi: Vec<midir::MidiInputConnection<()>>,
     midi_entra: mpsc::Receiver<(bool, u8, f32)>,
     canal_midi: Arc<AtomicUsize>,
+    /// Por aquí tocan los teclados MIDI; cambia si se elige otra tarjeta de sonido.
+    ordenes_midi: Arc<std::sync::Mutex<Option<mpsc::SyncSender<Orden>>>>,
     nombres_midi: Vec<String>,
 
     pub arriba: Arriba,
@@ -108,6 +111,7 @@ pub struct App {
     pia: piano::Estado,
     exp: explorador::Estado,
     pub plug: plugins::Estado,
+    grab: grabar::Estado,
     editando_auto: Option<usize>,
     niveles: Vec<[f32; 2]>,
     niveles_canal: Vec<f32>,
@@ -148,7 +152,12 @@ impl App {
         };
         let tablero = Arc::new(Tablero::nuevo());
         let mut banco = Banco::default();
-        let audio = Audio::abrir(banco.instantanea(&proy), tablero.clone());
+        let grab = grabar::Estado::nuevo(robot.is_none());
+        let mut audio = Audio::abrir(grab.salida(), banco.instantanea(&proy), tablero.clone());
+        if audio.is_err() && grab.salida().is_some() {
+            // La tarjeta elegida no está conectada hoy: se usa la del sistema, sin olvidar la elección.
+            audio = Audio::abrir(None, banco.instantanea(&proy), tablero.clone());
+        }
         if let Err(e) = &audio {
             aviso = Some((format!("Sin audio: {e}. Puedes componer y exportar igual."), true, 12.0));
         }
@@ -156,13 +165,13 @@ impl App {
         let (midi_sale, midi_entra) = mpsc::channel();
         let mut conexiones = vec![];
         let mut nombres_midi = vec![];
-        if let Ok(a) = &audio
-            && let Ok(busca) = midir::MidiInput::new("Leito Studio")
+        let ordenes_midi = Arc::new(std::sync::Mutex::new(audio.as_ref().ok().map(|a| a.ordenes.clone())));
+        if let Ok(busca) = midir::MidiInput::new("Leito Studio")
         {
             for puerto in busca.ports() {
                 let Ok(entrada) = midir::MidiInput::new("Leito Studio") else { continue };
                 nombres_midi.push(busca.port_name(&puerto).unwrap_or_else(|_| "Teclado MIDI".into()));
-                let (ordenes, canal, sale, ctx) = (a.ordenes.clone(), canal_midi.clone(), midi_sale.clone(), cc.egui_ctx.clone());
+                let (ordenes, canal, sale, ctx) = (ordenes_midi.clone(), canal_midi.clone(), midi_sale.clone(), cc.egui_ctx.clone());
                 // La nota va directa al audio, sin esperar a que se dibuje la pantalla.
                 let c = entrada.connect(
                     &puerto,
@@ -175,6 +184,7 @@ impl App {
                             0x80 | 0x90 => (false, 0.0),
                             _ => return,
                         };
+                        let Some(ordenes) = ordenes.lock().unwrap().clone() else { return };
                         let _ = ordenes.try_send(if enciende { Orden::NotaOn { canal, tono: *tono, fuerza: f } } else { Orden::NotaOff { canal, tono: *tono } });
                         let _ = sale.send((enciende, *tono, f));
                         ctx.request_repaint();
@@ -198,6 +208,7 @@ impl App {
             _midi: conexiones,
             midi_entra,
             canal_midi,
+            ordenes_midi,
             nombres_midi,
             arriba: Arriba::Arreglo,
             abajo: Abajo::Canales,
@@ -223,6 +234,7 @@ impl App {
             pia: Default::default(),
             exp: Default::default(),
             plug: plugins::Estado::nuevo(duena, robot.is_none()),
+            grab,
             editando_auto: None,
             niveles: vec![[0.0; 2]; PISTAS_MEZCLA],
             niveles_canal: vec![0.0; MAX_CANALES],
@@ -454,6 +466,7 @@ impl App {
     }
 
     pub fn reemplazar(&mut self, p: Proyecto, ruta: Option<PathBuf>) {
+        self.cancelar_grabacion();
         self.mandar(Orden::Parar);
         self.mandar(Orden::Panico);
         // Los plugins del proyecto anterior no sirven, ni siquiera si es el mismo archivo.
@@ -595,6 +608,7 @@ impl App {
         if ui.button("Ayuda").clicked() {
             self.ayuda = !self.ayuda;
         }
+        self.boton_audio(ui);
     }
 
     // ---------- Transporte ----------
@@ -709,6 +723,9 @@ impl App {
         if tecla(Modifiers::NONE, Key::Space) {
             self.alternar();
         }
+        if tecla(Modifiers::NONE, Key::F8) {
+            self.alternar_grabacion();
+        }
         for (k, f) in [(Key::F5, 0), (Key::F6, 1), (Key::F7, 2), (Key::F9, 3)] {
             if tecla(Modifiers::NONE, k) {
                 match f {
@@ -764,6 +781,7 @@ impl App {
     // ---------- Ventanas ----------
 
     fn ventanas(&mut self, ctx: &egui::Context) {
+        self.ventana_audio(ctx);
         if let Some(i) = self.editando_auto {
             let mut abierta = true;
             Window::new("Automatización").open(&mut abierta).default_size([620.0, 260.0]).default_pos([330.0, 150.0]).show(ctx, |ui| self.editor_auto(ui, i));
@@ -814,6 +832,7 @@ impl App {
                     ("Espacio", "Tocar o parar"),
                     ("F5 / F7", "Arreglo / piano"),
                     ("F6 / F9", "Canales / mezclador"),
+                    ("F8", "Grabar la entrada de audio, o terminar"),
                     ("Z a M, Q a P", "Tocar notas; RePág y AvPág cambian la octava"),
                     ("Clic / clic derecho", "Poner / borrar pasos, notas y clips"),
                     ("Arrastrar el borde", "Cambiar la duración de una nota o un clip"),
@@ -839,7 +858,11 @@ impl App {
             // `stable_dt` cuenta 1/60 s aunque la ventana esté quieta y se dibuje cada 250 ms.
             *queda -= ctx.input(|i| i.unstable_dt) as f64;
             Area::new(egui::Id::unique("aviso")).default_width(560.0).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -18.0)).order(Order::Foreground).interactable(false).show(ctx, |ui| {
-                Frame::new().fill(PANEL2).stroke(Stroke::new(1.0, if *error { CORAL } else { VERDE })).corner_radius(6).inner_margin(10).show(ui, |ui| ui.label(t.as_str()));
+                Frame::new().fill(PANEL2).stroke(Stroke::new(1.0, if *error { CORAL } else { VERDE })).corner_radius(6).inner_margin(10).show(ui, |ui| {
+                    let ancho = ui.painter().layout_no_wrap(t.clone(), TextStyle::Body.resolve(ui.style()), TEXTO).size().x;
+                    ui.set_width((ancho + 2.0).min(560.0));
+                    ui.label(t.as_str());
+                });
             });
             if *queda <= 0.0 {
                 self.aviso = None;
@@ -959,6 +982,7 @@ impl eframe::App for App {
         }
 
         self.atender_plugins();
+        self.atender_grabacion();
         self.atajos(&ctx);
         Panel::top("transporte").show(ui, |ui| self.transporte(ui));
         Panel::left("explorador").default_size(212.0).show(ui, |ui| self.explorador(ui));
@@ -1004,7 +1028,7 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         // Mientras suena se dibuja seguido; en reposo basta con revisar de vez en cuando.
-        let vivo = self.tocando() || self.tablero.voces.load(Relaxed) > 0 || self.exportando.is_some() || self.aviso.is_some() || self.robot.is_some() || self.plug.ocupado() || self.niveles[0][0] > 1e-3;
+        let vivo = self.tocando() || self.tablero.voces.load(Relaxed) > 0 || self.exportando.is_some() || self.aviso.is_some() || self.robot.is_some() || self.plug.ocupado() || self.grab.ocupado() || self.niveles[0][0] > 1e-3;
         ctx.request_repaint_after(std::time::Duration::from_millis(if vivo { 16 } else { 250 }));
     }
 }

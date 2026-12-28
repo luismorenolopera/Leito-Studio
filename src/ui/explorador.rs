@@ -95,7 +95,7 @@ impl App {
         }
     }
 
-    fn canal_de_archivo(&mut self, r: PathBuf) {
+    pub(super) fn canal_de_archivo(&mut self, r: PathBuf) {
         if let Err(e) = self.banco.pedir(&r.to_string_lossy()) {
             return self.avisar(e, true);
         }

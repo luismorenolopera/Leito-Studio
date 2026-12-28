@@ -45,6 +45,8 @@ En **Archivo → Ejemplos** hay más: *Neón en la Oriental* (house), *Páramo a
 - 12 efectos: 17 pistas de mezcla con 6 efectos cada una, envíos, grupos y compresión lateral.
 - Automatización: clic derecho sobre una perilla y dibuja la curva.
 - Grabación de notas con el teclado del computador o un teclado MIDI.
+- Grabación de guitarra, voz o cualquier entrada de audio, alineada con la canción.
+- Compatible con la pedalera Valeton GP-150: graba con efectos y en seco a la vez, reamplifica y le cambia los patches.
 - Importar y exportar MIDI. Los proyectos se guardan en archivos `.guacha`.
 
 ## Plugins VST
@@ -58,6 +60,20 @@ En Linux hacen falta las versiones para Linux de los plugins, y sus ventanas nec
 Los ajustes de cada plugin se guardan dentro del proyecto. Si falta uno, el proyecto abre igual y conserva sus ajustes.
 Cada archivo se examina en un proceso aparte, así que uno dañado no tumba la búsqueda. Una vez cargado sí corre dentro del programa: si se cae, se cierra todo. Guarda seguido.
 
+## Grabar audio
+
+Pulsa **Audio** arriba, elige la **Entrada** y pulsa **Grabar** (F8). La canción suena desde la posición actual; al terminar, la toma queda en el arreglo y como WAV en `Documentos/Leito Studio/Grabaciones`. El atraso de los equipos se descuenta solo; si hace falta, corrígelo con **Adelantar**. No hay monitoreo por el programa: óyete por la interfaz o la pedalera.
+
+### Con la Valeton GP-150
+
+Conéctala por USB antes de abrir **Audio**, con **GLOBAL → USB Settings → USB Mode** en **Normal**. Elígela como salida y como entrada.
+
+- **Con efectos y en seco a la vez:** pon **REC Mode** L y R en **Dry** y marca *Guardar también la señal seca*. La seca queda silenciada en su propio canal.
+- **Reamplificar:** elige el canal con la guitarra seca, pon otro patch y pulsa *Pasar por la pedalera*.
+- **Patches y efectos:** el panel cambia de patch, prende y apaga módulos y mueve volumen y expresión. También puede seguir el tempo de la canción y cambiar de patch en los compases que digas.
+
+Está hecho con el manual del firmware 1.0.5 y probado con una pedalera simulada, todavía no con una de verdad. Los pedales de la GP-150 no controlan el programa: su manual no indica que mande MIDI al computador.
+
 ## Atajos
 
 | Tecla | Hace |
@@ -65,6 +81,7 @@ Cada archivo se examina en un proceso aparte, así que uno dañado no tumba la b
 | Espacio | Tocar o parar |
 | F5, F7 | Arreglo, piano |
 | F6, F9 | Canales, mezclador |
+| F8 | Grabar la entrada de audio, o terminar |
 | Z a M, Q a P | Tocar notas (RePág y AvPág cambian la octava) |
 | Clic, clic derecho | Poner, borrar |
 | Ctrl + arrastrar | Seleccionar varios |
@@ -79,7 +96,7 @@ Cada archivo se examina en un proceso aparte, así que uno dañado no tumba la b
 - No compensa el atraso de los plugins que lo tienen (el panel lo muestra).
 - No les manda a los plugins pedal, rueda de tono ni entrada lateral.
 - Solo lee y escribe audio WAV, no MP3.
-- No graba micrófono ni línea.
+- No deja oír la entrada a través del programa mientras grabas.
 - No estira el audio al cambiar el tempo.
 
 ## Probarlo

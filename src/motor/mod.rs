@@ -14,7 +14,7 @@ use dsp::paneo;
 use efectos::{Contexto, EstadoEfecto};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::SyncSender;
 use voz::{Disparo, Voz};
 
@@ -62,6 +62,10 @@ pub enum Orden {
     NotaOff { canal: usize, tono: u8 },
     Previa(Arc<Muestra>),
     Panico,
+    /// Sin repetir ni terminar, para que quepa todo lo que se toque.
+    SinFin(bool),
+    /// Manda un audio por las salidas 3 y 4, hacia la entrada de la pedalera. Lo atiende la tarjeta de sonido.
+    Reamplificar(Arc<Muestra>),
 }
 
 /// Lo que el hilo de audio ya no usa y otro hilo debe liberar.
@@ -82,6 +86,10 @@ pub struct Tablero {
     pub pico_canal: Vec<AtomicU32>,
     pub alcance: Vec<AtomicU32>,
     pub pos_alcance: AtomicUsize,
+    /// Cuándo sale por los parlantes lo primero que se tocó o se mandó a reamplificar. 0 si todavía no.
+    pub inicio: AtomicU64,
+    /// Qué parte de la reamplificación va, de 0 a 1. Pasa de 1 cuando terminó.
+    pub reamplificado: AtomicU32,
 }
 
 impl Tablero {
@@ -96,6 +104,8 @@ impl Tablero {
             pico_canal: ceros(MAX_CANALES),
             alcance: ceros(LARGO_ALCANCE),
             pos_alcance: AtomicUsize::new(0),
+            inicio: AtomicU64::new(0),
+            reamplificado: AtomicU32::new(0),
         }
     }
 }
@@ -143,6 +153,8 @@ pub struct Motor {
     proximo: u32,
     /// En la exportación la canción no se repite.
     pub sin_bucle: bool,
+    /// Mientras se graba no hay final.
+    sin_fin: bool,
     pub termino: bool,
     clic: (f32, f32),
     previa: Option<(Arc<Muestra>, f64)>,
@@ -182,6 +194,7 @@ impl Motor {
             pos: 0.0,
             proximo: 0,
             sin_bucle: false,
+            sin_fin: false,
             termino: false,
             clic: (0.0, 0.0),
             previa: None,
@@ -261,6 +274,8 @@ impl Motor {
                     self.botar(Basura::Muestra(v));
                 }
             }
+            Orden::SinFin(s) => self.sin_fin = s,
+            Orden::Reamplificar(_) => {}
             Orden::Panico => {
                 for v in &mut self.voces {
                     v.cortar();
@@ -519,7 +534,7 @@ impl Motor {
             }
         }
         let avance = self.avance();
-        let (ini, fin) = self.region();
+        let (ini, fin) = if self.sin_fin { (0, u32::MAX) } else { self.region() };
         if self.pos >= fin as f64 && !self.sin_bucle {
             self.pos = ini as f64;
             self.proximo = ini;

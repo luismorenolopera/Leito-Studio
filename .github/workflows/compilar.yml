@@ -130,8 +130,9 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=nada
           pactl set-default-sink nada
+          pactl set-default-source nada.monitor
           printf 'pcm.!default pulse\nctl.!default pulse\n' > ~/.asoundrc
-          xvfb-run -a -s "-screen 0 1600x1000x24" sh -c 'openbox & sleep 1; leito-studio --robot fotos plugs' 2>&1 | tee fotos/robot.txt
+          xvfb-run -a -s "-screen 0 1600x1000x24" sh -c 'openbox & sleep 1; LEITO_BUCLE=1 leito-studio --robot fotos plugs' 2>&1 | tee fotos/robot.txt
           grep -q "ROBOT: todo bien" fotos/robot.txt
       - uses: actions/upload-artifact@v7
         if: always()

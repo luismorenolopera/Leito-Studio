@@ -1,13 +1,16 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 //! Leito Studio: un estudio de música hecho en Rust.
 
+mod ajustes;
 mod demo;
 mod exportar;
+mod grabacion;
 mod midi;
 mod modelo;
 mod motor;
 mod muestras;
 mod parametros;
+mod pedalera;
 mod preajustes;
 #[cfg(test)]
 mod pruebas;

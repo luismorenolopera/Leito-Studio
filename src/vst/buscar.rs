@@ -29,9 +29,7 @@ pub struct Catalogo {
 }
 
 fn archivo_catalogo() -> Option<PathBuf> {
-    let v = |n: &str| std::env::var_os(n).map(PathBuf::from);
-    let base = if cfg!(windows) { v("APPDATA")?.join("Leito Studio") } else { v("XDG_CONFIG_HOME").or_else(|| Some(v("HOME")?.join(".config")))?.join("leito-studio") };
-    Some(base.join("plugins.json"))
+    Some(crate::ajustes::carpeta()?.join("plugins.json"))
 }
 
 impl Catalogo {

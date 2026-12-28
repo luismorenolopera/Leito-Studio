@@ -241,6 +241,8 @@ main > .portada { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9r
 .recorrido-texto { background: var(--panel-2); border-radius: 4px; padding: 0.9rem 1rem; min-height: 11rem; }
 .recorrido-texto h3 { color: var(--mostaza); }
 
+.pasos-guia { display: grid; gap: 0.5rem; max-width: 70ch; padding-left: 1.4rem; }
+.pasos-guia li::marker { color: var(--mostaza); font-weight: 500; }
 .temas { margin-top: 0.8rem; }
 details { border-bottom: 1px solid var(--linea); }
 summary { padding: 0.65rem 0.4rem; font-weight: 400; cursor: pointer; border-radius: 4px; }

@@ -41,7 +41,11 @@ pub fn renderizar(ins: Arc<Instantanea>, avance: Option<&AtomicU32>) -> Vec<[f32
 
 /// WAV de 24 bits.
 pub fn escribir_wav(ruta: &Path, audio: &[[f32; 2]]) -> Result<(), String> {
-    let f = hound::WavSpec { channels: 2, sample_rate: FS, bits_per_sample: 24, sample_format: hound::SampleFormat::Int };
+    escribir_wav_a(ruta, audio, FS)
+}
+
+pub fn escribir_wav_a(ruta: &Path, audio: &[[f32; 2]], fs: u32) -> Result<(), String> {
+    let f = hound::WavSpec { channels: 2, sample_rate: fs, bits_per_sample: 24, sample_format: hound::SampleFormat::Int };
     let mut w = hound::WavWriter::create(ruta, f).map_err(|e| e.to_string())?;
     for v in audio.iter().flatten() {
         w.write_sample((v.clamp(-1.0, 1.0) * 8_388_607.0) as i32).map_err(|e| e.to_string())?;

@@ -44,6 +44,7 @@
     <a href="#en-linux">Instalar en Linux</a>
     <a href="#ventana">La ventana, parte por parte</a>
     <a href="#hacer">Otras cosas que vas a necesitar</a>
+    <a href="#gp150">Grabar con la Valeton GP-150</a>
     <a href="#atajos">Atajos</a>
     <a href="#ayuda">Si algo no funciona</a>
   </div>
@@ -179,10 +180,28 @@ cd leito-studio-*/ && ./instalar.sh</code></pre>
   <div class="temas">
     <details><summary>Oír las canciones de ejemplo</summary><p>Están en <b>Archivo → Ejemplos</b>: cumbia, house, drum and bass, pop y synthwave. Ábrelas, pulsa <kbd>Espacio</kbd> y mira cómo están hechas. <i>Niebla en el embalse</i> necesita Surge XT; sin él solo suena la percusión.</p></details>
     <details><summary>Grabar lo que tocas</summary><p>Pulsa el botón rojo y luego <kbd>Espacio</kbd>. Toca con las teclas <kbd>Z</kbd> a <kbd>M</kbd> y <kbd>Q</kbd> a <kbd>P</kbd>, o con un teclado MIDI conectado antes de abrir el programa. <kbd>RePág</kbd> y <kbd>AvPág</kbd> cambian la octava.</p></details>
+    <details><summary>Grabar guitarra o voz</summary><p>Pulsa <b>Audio</b> arriba, elige la <b>Entrada</b> y pulsa <b>Grabar</b> (<kbd>F8</kbd>). La canción suena mientras tocas, y al terminar la toma queda en el arreglo. También se guarda como WAV en <code>Documentos/Leito Studio/Grabaciones</code>. El programa no te deja oírte a través de él: usa los audífonos de tu interfaz o pedalera.</p></details>
     <details><summary>Usar tus propios sonidos</summary><p>Suelta un archivo <b>WAV</b> sobre la ventana. Queda en un canal nuevo y también puedes ponerlo entero en el arreglo. Otros formatos, como MP3, no se pueden abrir.</p></details>
     <details><summary>Exportar tu canción</summary><p><b>Archivo → Exportar canción a WAV</b> (<kbd>Ctrl</kbd> + <kbd>R</kbd>) la guarda completa. <b>Exportar pistas separadas</b> saca un archivo por pista del mezclador, y <b>Exportar MIDI</b>, solo las notas.</p></details>
     <details><summary>Usar plugins en Linux</summary><p>Hacen falta plugins VST2 (<code>.so</code>) o VST3 hechos para Linux y de 64 bits; los de Windows no sirven. Sus ventanas necesitan X11 o XWayland, que casi todos los escritorios ya traen. Los ajustes de cada plugin se guardan dentro del proyecto.</p></details>
-    <details><summary>Lo que todavía no hace</summary><p>No graba micrófono, no estira el audio al cambiar el tempo y no carga plugins CLAP ni de 32 bits. Tampoco compensa el atraso de los plugins que lo tienen; el panel del plugin te dice cuánto es.</p></details>
+    <details><summary>Lo que todavía no hace</summary><p>No te deja oír la entrada a través del programa mientras grabas, no estira el audio al cambiar el tempo y no carga plugins CLAP ni de 32 bits. Tampoco compensa el atraso de los plugins que lo tienen; el panel del plugin te dice cuánto es.</p></details>
+  </div>
+</section>
+
+<section id="gp150">
+  <h2>Grabar con la Valeton GP-150</h2>
+  <p class="intro">La pedalera funciona como tarjeta de sonido, y el programa además le cambia los patches. Está hecho con su manual (firmware 1.0.5) y probado con una pedalera simulada; si algo no cuadra con la tuya, <a href="https://github.com/luismorenolopera/Leito-Studio/issues">cuéntanos</a>.</p>
+  <ol class="pasos-guia">
+    <li>En la pedalera, <b>GLOBAL → USB Settings → USB Mode: Normal</b>. Conéctala al computador por USB.</li>
+    <li>En el programa pulsa <b>Audio</b> y elige la GP-150 como <b>Salida</b> y como <b>Entrada</b>. Si no aparece, pulsa <b>Actualizar</b>. Te oyes por los audífonos de la pedalera.</li>
+    <li>Pulsa <b>Grabar</b> (<kbd>F8</kbd>) y toca. Pulsa otra vez para terminar.</li>
+  </ol>
+  <div class="temas">
+    <details><summary>Cambiarle el sonido a una toma ya grabada</summary><p>Antes de grabar, pon <b>REC Mode</b> L y R en <b>Dry</b> en la pedalera y marca <b>Guardar también la señal seca</b>. Quedan dos canales: uno con efectos y otro seco, silenciado. Después elige el canal seco, pon otro patch y pulsa <b>Pasar por la pedalera</b>: el programa le manda la guitarra y graba el resultado en su lugar. No toques mientras lo hace.</p></details>
+    <details><summary>Cambiar de patch durante la canción</summary><p>En <b>Cambios de patch en la canción</b> agrega el compás y el número, de 1 a 200. Al tocar en modo <b>Canción</b>, la pedalera cambia sola. Se guardan con el proyecto.</p></details>
+    <details><summary>Que los retardos queden a tiempo</summary><p>Marca <b>Usar el tempo de la canción</b>. La pedalera acepta de 40 a 300 ppm, sin decimales.</p></details>
+    <details><summary>La toma queda corrida</summary><p>El atraso del equipo ya se descuenta. Si aun así queda tarde, sube <b>Adelantar</b> unos milisegundos; si queda antes, bájalo. Ayuda usar la GP-150 como entrada y también como salida.</p></details>
+    <details><summary>No aparece la señal seca o reamplificar está apagado</summary><p>Hacen falta los seis canales de entrada y los cuatro de salida. Revisa que <b>USB Mode</b> esté en <b>Normal</b> y no en <b>Legacy</b>. El programa dice debajo del botón qué le falta.</p></details>
   </div>
 </section>
 

@@ -324,6 +324,9 @@ pub struct Proyecto {
     pub automatizaciones: Vec<Automatizacion>,
     pub mezcla: Vec<PistaMezcla>,
     /// Región que se repite en modo canción.
+    /// Cambios de patch de la pedalera: (compás desde 0, patch).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cambios_patch: Vec<(u32, u16)>,
     pub bucle: Option<(u32, u32)>,
 }
 
@@ -356,6 +359,7 @@ impl Proyecto {
             pistas_calladas: vec![],
             automatizaciones: vec![],
             mezcla: vec![],
+            cambios_patch: vec![],
             bucle: None,
         };
         p.normalizar();
