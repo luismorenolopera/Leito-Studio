@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leito Studio: guía con tutoriales interactivos</title>
+<meta name="description" content="Aprende a hacer canciones con Leito Studio practicando aquí mismo: ritmo, piano, arreglo, mezcla, automatización y plugins.">
+<meta property="og:title" content="Leito Studio">
+<meta property="og:description" content="Un estudio para hacer música, con tutoriales que se practican en la página.">
+<meta property="og:image" content="https://luismorenolopera.github.io/Leito-Studio/leito.png">
+<meta name="theme-color" content="#f79a34">
+<link rel="icon" href="leito.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Ubuntu+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="saltar" href="#tutoriales">Ir a los tutoriales</a>
+
+<header class="portada">
+  <nav aria-label="Secciones">
+    <a class="marca" href="#">Leito Studio</a>
+    <a href="#tutoriales">Tutoriales</a>
+    <a href="#instalar">Instalar</a>
+    <a href="#ventana">La ventana</a>
+    <a href="#atajos">Atajos</a>
+    <a href="#ayuda">Problemas</a>
+  </nav>
+  <div class="portada-texto">
+    <h1>Aprende a hacer canciones tocando los botones</h1>
+    <p>Leito Studio es un programa para hacer música. Esta guía se practica aquí mismo: mueve los cuadros y Leito baila lo que armes.</p>
+    <p class="portada-botones"><a class="boton" href="#tutoriales">Empezar el primer tutorial</a> <a class="boton claro" href="#instalar">Instalar en Linux</a></p>
+  </div>
+  <div class="escenario">
+    <div class="gato"><svg id="leito" viewBox="0 0 512 512" role="img" aria-label="Leito, un gato atigrado naranja con audífonos">
+  <defs>
+    <clipPath id="cara"><path d="M256 122c98 0 166 62 166 158 0 104-76 164-166 164S90 384 90 280c0-96 68-158 166-158z"/></clipPath>
+  </defs>
+  <g id="orejas">
+    <path d="M104 236C84 164 84 100 98 60c4-11 16-13 25-6 34 26 66 56 90 90z" fill="#ee8424"/>
+    <path d="M408 236c20-72 20-136 6-176-4-11-16-13-25-6-34 26-66 56-90 90z" fill="#ee8424"/>
+    <path d="M124 178c-8-34-8-62-3-86 20 16 38 34 53 54z" fill="#f7b7a3"/>
+    <path d="M388 178c8-34 8-62 3-86-20 16-38 34-53 54z" fill="#f7b7a3"/>
+  </g>
+  <g clip-path="url(#cara)">
+    <path d="M80 110h352v350H80z" fill="#f79a34"/>
+    <!-- rayas de la frente, con la M de los atigrados -->
+    <g fill="none" stroke="#c85a12" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M256 116v74"/>
+      <path d="M214 112c2 26 6 46 14 66"/>
+      <path d="M298 112c-2 26-6 46-14 66"/>
+      <path d="M170 126c4 20 10 34 20 48"/>
+      <path d="M342 126c-4 20-10 34-20 48"/>
+      <path d="M84 312c24-4 40-3 56 4"/>
+      <path d="M92 352c22-9 38-11 54-7"/>
+      <path d="M116 392c14-10 28-15 42-16"/>
+      <path d="M428 312c-24-4-40-3-56 4"/>
+      <path d="M420 352c-22-9-38-11-54-7"/>
+      <path d="M396 392c-14-10-28-15-42-16"/>
+    </g>
+    <!-- hocico -->
+    <path d="M256 304c46 0 88 26 88 72 0 44-40 74-88 74s-88-30-88-74c0-46 42-72 88-72z" fill="#fff1dc"/>
+  </g>
+  <g id="ojos">
+    <ellipse cx="184" cy="262" rx="33" ry="35" fill="#d8ec6a"/>
+    <ellipse cx="328" cy="262" rx="33" ry="35" fill="#d8ec6a"/>
+    <ellipse cx="187" cy="263" rx="16" ry="27" fill="#16242a"/>
+    <ellipse cx="325" cy="263" rx="16" ry="27" fill="#16242a"/>
+    <circle cx="195" cy="250" r="8" fill="#fff"/>
+    <circle cx="333" cy="250" r="8" fill="#fff"/>
+  </g>
+  <path d="M234 322h44c8 0 12 9 7 15l-20 21c-5 5-13 5-18 0l-20-21c-5-6-1-15 7-15z" fill="#e8636b"/>
+  <path d="M256 360v14c0 18-14 28-30 28-11 0-20-4-26-12M256 374c0 18 14 28 30 28 11 0 20-4 26-12" fill="none" stroke="#7a3410" stroke-width="9" stroke-linecap="round"/>
+  <g fill="none" stroke="#8a3f12" stroke-width="5" stroke-linecap="round">
+    <path d="M172 358c-32-8-62-10-92-6M172 380c-30 2-58 8-84 20M340 358c32-8 62-10 92-6M340 380c30 2 58 8 84 20"/>
+  </g>
+  <g id="audifonos">
+    <path d="M70 262C66 138 148 74 256 74s190 64 186 188" fill="none" stroke="#1f7f78" stroke-width="30" stroke-linecap="round"/>
+    <path d="M92 200C112 130 176 92 256 92" fill="none" stroke="#5fd0c0" stroke-width="7" stroke-linecap="round"/>
+    <rect x="30" y="218" width="74" height="122" rx="32" fill="#2ba398"/>
+    <rect x="408" y="218" width="74" height="122" rx="32" fill="#2ba398"/>
+    <rect x="88" y="230" width="26" height="98" rx="13" fill="#16343a"/>
+    <rect x="398" y="230" width="26" height="98" rx="13" fill="#16343a"/>
+    <rect x="46" y="250" width="14" height="58" rx="7" fill="#ffd166"/>
+    <rect x="452" y="250" width="14" height="58" rx="7" fill="#ffd166"/>
+  </g>
+</svg></div>
+    <div class="mesa mesa-portada"><div class="mesa-barra"></div><div class="mesa-cuerpo"></div></div>
+  </div>
+</header>
+
+<main>
+<section id="tutoriales">
+  <h2>Tutoriales</h2>
+  <p class="intro">Van en orden, pero puedes entrar a cualquiera. Cada paso se marca solo cuando lo haces. Tu avance se guarda en este navegador.</p>
+  <div class="lecciones" role="tablist" aria-label="Tutoriales"></div>
+  <div id="leccion" role="tabpanel" tabindex="-1"></div>
+  <p class="voz" role="status" aria-live="polite"></p>
+</section>
+
+<section id="instalar">
+  <h2>Instalar en Linux</h2>
+  <p class="intro">Hace falta un procesador de 64 bits (x86-64) y una distribución de 2022 o más nueva. Los archivos están en la <a href="https://github.com/luismorenolopera/Leito-Studio/releases/latest">página de descargas</a>.</p>
+  <div class="paquetes">
+    <article>
+      <h3>Debian, Ubuntu o Mint</h3>
+      <p>Descarga el <b>.deb</b> y, en la carpeta donde quedó, ejecuta:</p>
+      <pre><code>sudo apt install ./leito-studio_*_amd64.deb</code></pre>
+      <p>Aparece en el menú de aplicaciones, y los proyectos <code>.guacha</code> se abren con doble clic.</p>
+    </article>
+    <article>
+      <h3>Cualquier otra</h3>
+      <p>Descarga el <b>.AppImage</b>, dale permiso de ejecución y ábrelo:</p>
+      <pre><code>chmod +x Leito_Studio-*.AppImage
+./Leito_Studio-*.AppImage</code></pre>
+      <p>No instala nada: para quitarlo, borra el archivo.</p>
+    </article>
+    <article>
+      <h3>Sin permisos de administrador</h3>
+      <p>Descarga el <b>.tar.gz</b> y ejecuta su instalador, que solo toca tu carpeta personal:</p>
+      <pre><code>tar xzf leito-studio-*.tar.gz
+cd leito-studio-*/ && ./instalar.sh</code></pre>
+      <p>Para quitarlo: <code>./instalar.sh --quitar</code></p>
+    </article>
+  </div>
+  <p>En Windows, por ahora, se compila desde el código: instala <a href="https://rustup.rs">Rust</a> y ejecuta <code>cargo build --release</code>.</p>
+</section>
+
+<section id="ventana">
+  <h2>La ventana, parte por parte</h2>
+  <p class="intro">Elige un número para saber qué hace cada zona.</p>
+  <div class="recorrido">
+    <div class="recorrido-foto"><img src="capturas/arreglo.webp" width="1440" height="860" alt="Ventana de Leito Studio con la canción de ejemplo Río de madrugada en el arreglo" loading="lazy"></div>
+    <div class="recorrido-texto" aria-live="polite"></div>
+  </div>
+</section>
+
+<section id="hacer">
+  <h2>Otras cosas que vas a necesitar</h2>
+  <div class="temas">
+    <details><summary>Oír las canciones de ejemplo</summary><p>Están en <b>Archivo → Ejemplos</b>: cumbia, house, drum and bass, pop y synthwave. Ábrelas, pulsa <kbd>Espacio</kbd> y mira cómo están hechas. <i>Niebla en el embalse</i> necesita Surge XT; sin él solo suena la percusión.</p></details>
+    <details><summary>Grabar lo que tocas</summary><p>Pulsa el botón rojo y luego <kbd>Espacio</kbd>. Toca con las teclas <kbd>Z</kbd> a <kbd>M</kbd> y <kbd>Q</kbd> a <kbd>P</kbd>, o con un teclado MIDI conectado antes de abrir el programa. <kbd>RePág</kbd> y <kbd>AvPág</kbd> cambian la octava.</p></details>
+    <details><summary>Usar tus propios sonidos</summary><p>Suelta un archivo <b>WAV</b> sobre la ventana. Queda en un canal nuevo y también puedes ponerlo entero en el arreglo. Otros formatos, como MP3, no se pueden abrir.</p></details>
+    <details><summary>Exportar tu canción</summary><p><b>Archivo → Exportar canción a WAV</b> (<kbd>Ctrl</kbd> + <kbd>R</kbd>) la guarda completa. <b>Exportar pistas separadas</b> saca un archivo por pista del mezclador, y <b>Exportar MIDI</b>, solo las notas.</p></details>
+    <details><summary>Usar plugins en Linux</summary><p>Hacen falta plugins VST2 (<code>.so</code>) o VST3 hechos para Linux y de 64 bits; los de Windows no sirven. Sus ventanas necesitan X11 o XWayland, que casi todos los escritorios ya traen. Los ajustes de cada plugin se guardan dentro del proyecto.</p></details>
+    <details><summary>Lo que todavía no hace</summary><p>No graba micrófono, no estira el audio al cambiar el tempo y no carga plugins CLAP ni de 32 bits. Tampoco compensa el atraso de los plugins que lo tienen; el panel del plugin te dice cuánto es.</p></details>
+  </div>
+</section>
+
+<section id="atajos">
+  <h2>Atajos</h2>
+  <label class="filtro">Buscar un atajo <input type="search" placeholder="copiar, piano, Ctrl…"></label>
+  <table><thead><tr><th scope="col">Tecla</th><th scope="col">Hace</th></tr></thead><tbody></tbody></table>
+  <p class="sin-atajos" hidden>Ningún atajo coincide. Prueba con otra palabra.</p>
+</section>
+
+<section id="ayuda">
+  <h2>Si algo no funciona</h2>
+  <div class="temas">
+    <details><summary>Dice «Sin audio»</summary><p>El programa no encontró una salida de sonido. Conecta los audífonos o parlantes y vuelve a abrirlo. En Linux, el sonido pasa por ALSA: si usas PipeWire o PulseAudio, revisa que esté instalado su paquete de compatibilidad (<code>pipewire-alsa</code> o <code>libasound2-plugins</code>).</p></details>
+    <details><summary>El sonido se corta</summary><p>Mira el porcentaje de CPU arriba a la derecha. Si pasa de 80 %, cierra otros programas o quita efectos. Al exportar no hay cortes, aunque se oigan en vivo.</p></details>
+    <details><summary>La ventana no abre en Linux</summary><p>Casi siempre falta el controlador gráfico. En Debian y Ubuntu instala <code>mesa-vulkan-drivers</code>. Si sigue igual, ábrelo desde una terminal con <code>leito-studio</code> y <a href="https://github.com/luismorenolopera/Leito-Studio/issues">cuéntanos qué dice</a>.</p></details>
+    <details><summary>No aparece un plugin</summary><p>En la hoja <b>Plugins</b>, usa <b>Más → Agregar carpeta</b> si está en otro lugar. Los que no se pudieron abrir salen al final de la lista, con la razón.</p></details>
+    <details><summary>El programa se cerró de repente</summary><p>Un plugin que falla mientras suena puede cerrarlo todo. Guarda seguido con <kbd>Ctrl</kbd> + <kbd>S</kbd> y prueba el proyecto sin el último plugin que agregaste.</p></details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p><b>Leito Studio</b> El código está en <a href="https://github.com/luismorenolopera/Leito-Studio">GitHub</a>. VST es una marca de Steinberg Media Technologies GmbH.</p>
+</footer>
+<script src="sonido.js"></script>
+<script src="rejilla.js"></script>
+<script src="tutoriales.js"></script>
+<script src="guia.js"></script>
+</body>
+</html>
