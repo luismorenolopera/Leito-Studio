@@ -417,7 +417,19 @@ fn los_instalados_funcionan() {
         let otro = Plugin::crear(&f, &e, FS as f32, false).unwrap();
         println!("  estado de {} bytes; {}: {} y vuelve {}", e.len(), k.nombre, quedo, otro.valor(k.id));
         assert!((otro.valor(k.id) - quedo).abs() < 1e-3);
-        let distintos = v.params().iter().filter(|x| (v.valor(x.id) - otro.valor(x.id)).abs() > 1e-3).map(|x| x.nombre.clone()).collect::<Vec<_>>();
+        // Hay plugins que publican sus valores un momento después de abrirse, desde su propio hilo.
+        let comparar = || v.params().iter().filter(|x| (v.valor(x.id) - otro.valor(x.id)).abs() > 1e-3).map(|x| x.nombre.clone()).collect::<Vec<_>>();
+        let mut distintos = comparar();
+        for _ in 0..40 {
+            if distintos.is_empty() {
+                break;
+            }
+            pantalla::bombear();
+            v.atender();
+            otro.atender();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            distintos = comparar();
+        }
         assert!(distintos.is_empty(), "no volvieron igual: {distintos:?}");
 
         for vuelta in 0..2 {
