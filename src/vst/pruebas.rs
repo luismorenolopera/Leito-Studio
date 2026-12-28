@@ -407,6 +407,13 @@ fn los_instalados_funcionan() {
         assert!(pico(&a[..24000]) > 0.01 && pico(&a) < 4.0);
         assert!(pico(&a[a.len() - 2000..]) < 0.01, "quedó algo sonando");
 
+        // En Linux, Surge XT Effects publica sus valores iniciales un momento después de abrirse, desde su propio
+        // hilo, y borraría lo que se cambie antes.
+        for _ in 0..10 {
+            pantalla::bombear();
+            v.atender();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         // Un parámetro cambiado sobrevive a guardar y abrir.
         let todos = v.params();
         let sirve = |x: &&ParamPlugin| x.pasos == 0;
