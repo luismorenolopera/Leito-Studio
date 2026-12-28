@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Leito Studio
+GenericName=Estudio de música
+Comment=Haz canciones con patrones, piano y mezclador
+Exec=leito-studio %f
+Icon=leito-studio
+Terminal=false
+Categories=AudioVideo;Audio;Midi;Sequencer;
+Keywords=música;secuenciador;sintetizador;MIDI;VST;
+MimeType=application/x-leito-studio;
+StartupWMClass=leito-studio

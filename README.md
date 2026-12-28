@@ -1,0 +1,93 @@
+<p align="center"><img src="recursos/leito-256.png" width="160" alt="Leito, un gato atigrado naranja con audífonos"></p>
+
+# Leito Studio
+
+Un estudio para hacer música, escrito en Rust. Se trabaja con patrones, piano roll, arreglo y mezclador.
+Todos los sonidos los calcula el programa: no trae ni descarga grabaciones de nadie.
+
+**[Guía con tutoriales interactivos](https://luismorenolopera.github.io/Leito-Studio/)** · **[Descargar para Linux](https://github.com/luismorenolopera/Leito-Studio/releases/latest)**
+
+## Instalarlo en Linux
+
+Hace falta un procesador de 64 bits (x86-64) y una distribución de 2022 o más nueva.
+
+| Archivo | Para | Cómo |
+| --- | --- | --- |
+| `.deb` | Debian 12, Ubuntu 22.04, Mint 21 o más nuevas | `sudo apt install ./leito-studio_*_amd64.deb` |
+| `.AppImage` | Cualquier distribución | Dale permiso de ejecución y doble clic |
+| `.tar.gz` | Cualquier distribución, sin sudo | Descomprime y ejecuta `./instalar.sh` |
+
+## Compilarlo
+
+Con [Rust](https://rustup.rs) instalado: `cargo build --release`. En Linux instala antes `libasound2-dev` y `pkg-config`; en Windows no hace falta nada más.
+Para armar los paquetes de Linux: `bash empaquetar/linux.sh`.
+
+Abre con la canción de ejemplo *Río de madrugada*: Espacio para oírla.
+En **Archivo → Ejemplos** hay más: *Neón en la Oriental* (house), *Páramo a 174* (drum and bass), *Despacio se suelta* (pop, con letra para cantar), *Marea magenta* (synthwave de tráiler) y *Niebla en el embalse* (cumbia lenta). La última usa el sinte gratuito Surge XT: si no está instalado, solo suena su percusión.
+
+## Hacer una canción
+
+1. **Archivo → Nuevo con batería básica**.
+2. En **Canales** (abajo), haz clic en los cuadros para armar el ritmo. Con el modo **Patrón** se repite mientras lo editas.
+3. Elige un canal y pulsa **Piano** (F7) para escribir su melodía. Hay escalas, acordes, arpegios y rasgueo.
+4. Crea más patrones con **+** y ponlos en el **Arreglo** (F5) con un clic.
+5. En el **Mezclador** (F9), elige una pista y agrégale efectos en el panel derecho.
+6. **Archivo → Exportar** saca la canción en WAV, entera o por pistas separadas.
+
+## Qué trae
+
+- 6 instrumentos: sintetizador, campana FM, cuerda pulsada, órgano, percusión y muestras WAV. 38 sonidos listos.
+- Plugins VST2 y VST3 de 64 bits, como instrumentos y como efectos.
+- 12 efectos: 17 pistas de mezcla con 6 efectos cada una, envíos, grupos y compresión lateral.
+- Automatización: clic derecho sobre una perilla y dibuja la curva.
+- Grabación de notas con el teclado del computador o un teclado MIDI.
+- Importar y exportar MIDI. Los proyectos se guardan en archivos `.guacha`.
+
+## Plugins VST
+
+1. En la pestaña **Plugins** (izquierda), pulsa **Buscar plugins**. Mira en las carpetas donde los ponen los instaladores y en `Documentos/Plugins VST`; con **Más → Agregar carpeta** sumas otras.
+2. Pulsa **+**: un instrumento queda en un canal nuevo y un efecto en la pista elegida. También están en **+ Canal** y en **+ Agregar efecto**, y puedes soltar un `.vst3`, un `.dll` (Windows) o un `.so` (Linux) sobre la ventana.
+3. A la derecha, **Abrir ventana** muestra los controles del plugin. Debajo están sus parámetros: arrastra para moverlos y clic derecho para automatizarlos.
+
+En Linux hacen falta las versiones para Linux de los plugins, y sus ventanas necesitan X11 o XWayland.
+
+Los ajustes de cada plugin se guardan dentro del proyecto. Si falta uno, el proyecto abre igual y conserva sus ajustes.
+Cada archivo se examina en un proceso aparte, así que uno dañado no tumba la búsqueda. Una vez cargado sí corre dentro del programa: si se cae, se cierra todo. Guarda seguido.
+
+## Atajos
+
+| Tecla | Hace |
+| --- | --- |
+| Espacio | Tocar o parar |
+| F5, F7 | Arreglo, piano |
+| F6, F9 | Canales, mezclador |
+| Z a M, Q a P | Tocar notas (RePág y AvPág cambian la octava) |
+| Clic, clic derecho | Poner, borrar |
+| Ctrl + arrastrar | Seleccionar varios |
+| Ctrl + C, X, V, D, A | Copiar, cortar, pegar, duplicar, todo |
+| Ctrl + Z, Ctrl + Y | Deshacer, rehacer |
+| Rueda, Mayús + rueda, Ctrl + rueda | Desplazar, de lado, acercar |
+| Mayús + arrastrar en la regla | Repetir una región |
+
+## Lo que no hace
+
+- No carga plugins de 32 bits, ni CLAP o AU.
+- No compensa el atraso de los plugins que lo tienen (el panel lo muestra).
+- No les manda a los plugins pedal, rueda de tono ni entrada lateral.
+- Solo lee y escribe audio WAV, no MP3.
+- No graba micrófono ni línea.
+- No estira el audio al cambiar el tempo.
+
+## Probarlo
+
+```
+cargo test --release
+cargo test --release velocidad -- --ignored
+target/release/leito-studio --robot CARPETA
+```
+
+Lo primero prueba el motor de audio y lo segundo mide su velocidad (va aparte para que las otras pruebas no la alteren). Lo tercero abre la ventana, la maneja con clics simulados y deja capturas en la carpeta (que debe existir).
+
+Las pruebas de plugins compilan dos propios, en `plugins-prueba`. Con plugins instalados: `LEITO_PLUGINS=carpeta cargo test --release instalados -- --ignored --nocapture`. El robot también prueba los propios si se le da una carpeta con ellos: `--robot CARPETA PLUGINS`.
+
+También exporta sin abrir ventana: `leito-studio --exportar cancion.guacha salida.wav`.

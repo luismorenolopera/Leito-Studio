@@ -1,0 +1,414 @@
+//! Prueba la interfaz de verdad: mueve el ratón y el teclado dentro del programa, toma capturas
+//! y comprueba el resultado. Se usa con `leito-studio --robot CARPETA`.
+
+use super::*;
+
+enum Paso {
+    Espera(u32),
+    /// Espera de reloj, no de cuadros.
+    Segundos(f32),
+    Hacer(fn(&mut App)),
+    /// Pulsa, se mueve y suelta. La función calcula los puntos con la pantalla ya dibujada.
+    Arrastrar(fn(&App) -> (Pos2, Pos2), PointerButton, Modifiers),
+    Mover(fn(&App) -> Pos2),
+    Tecla(Key, Modifiers),
+    Texto(&'static str),
+    Tamano(f32, f32),
+    Foto(&'static str),
+    Comprobar(&'static str, fn(&App) -> bool),
+}
+
+pub struct Robot {
+    carpeta: PathBuf,
+    pasos: std::collections::VecDeque<Paso>,
+    pendientes: std::collections::VecDeque<Vec<Event>>,
+    espera: u32,
+    hasta: Option<std::time::Instant>,
+    fallos: u32,
+    modificadores: Modifiers,
+}
+
+fn en_piano(a: &App, paso: f32, tono: u8) -> Pos2 {
+    let r = a.zonas["piano"];
+    pos2(r.left() + (paso * PASO as f32 - a.v_piano.x) * a.v_piano.zoom, r.top() + (127.5 - tono as f32) * 13.0 - a.v_piano.y)
+}
+
+fn en_arreglo(a: &App, compas: f32, pista: usize) -> Pos2 {
+    let r = a.zonas["arreglo"];
+    pos2(r.left() + (compas * COMPAS as f32 - a.v_arreglo.x) * a.v_arreglo.zoom, r.top() + (pista as f32 + 0.5) * 40.0 - a.v_arreglo.y)
+}
+
+fn en_paso(a: &App, k: f32) -> Pos2 {
+    let r = a.zonas["pasos"];
+    pos2(r.left() + k * 21.0 + (k / 4.0).floor() * 4.0 + 9.0, r.center().y)
+}
+
+fn notas(a: &App) -> &Vec<Nota> {
+    &a.proy.patrones[a.patron].notas[a.canal]
+}
+
+impl Robot {
+    pub fn nuevo(carpeta: PathBuf) -> Self {
+        use Paso::*;
+        use PointerButton::{Primary as Izq, Secondary as Der};
+        const NO: Modifiers = Modifiers::NONE;
+        const CTRL: Modifiers = Modifiers::COMMAND;
+        let clic = |f: fn(&App) -> (Pos2, Pos2), b| Arrastrar(f, b, NO);
+        let pasos = vec![
+            Espera(20),
+            Foto("1-arreglo"),
+            Hacer(|a| {
+                a.mandar(Orden::IrA(13 * COMPAS));
+            }),
+            clic(|a| (a.zonas["tocar"].center(), a.zonas["tocar"].center()), Izq),
+            Espera(150),
+            Comprobar("la canción avanza", |a| a.tocando() && a.posicion() > 13.2 * COMPAS as f32),
+            Comprobar("sale sonido por la maestra", |a| a.niveles[0][0] > 0.05),
+            Hacer(|a| {
+                a.abajo = Abajo::Mezclador;
+                a.pista = 4;
+                a.foco = Foco::Pista;
+            }),
+            Espera(20),
+            Foto("2-mezclador"),
+            Tecla(Key::Space, NO),
+            Espera(12),
+            Comprobar("la barra espaciadora para", |a| !a.tocando()),
+            clic(|a| (a.zonas["maestra"].center_top() + vec2(0.0, 12.0), a.zonas["maestra"].center_top() + vec2(0.0, 12.0)), Izq),
+            Comprobar("un clic elige la maestra", |a| a.pista == 0 && a.foco == Foco::Pista),
+            Espera(8),
+            Foto("3-maestra"),
+            Tecla(Key::F7, NO),
+            Hacer(|a| {
+                a.elegir_patron(7);
+                a.elegir_canal(10);
+                a.centrar_piano();
+                a.pia.escala = 2;
+                a.pia.raiz = 9;
+                a.abajo = Abajo::Canales;
+            }),
+            Espera(8),
+            Foto("4-piano"),
+            // Archivo → Ejemplos → el último de la lista.
+            clic(|a| (a.zonas["archivo"].center(), a.zonas["archivo"].center()), Izq),
+            Mover(|a| a.zonas["ejemplos"].center()),
+            Espera(20),
+            Mover(|a| a.zonas["ultimo ejemplo"].center()),
+            Espera(8),
+            Foto("0-ejemplos"),
+            clic(|a| (a.zonas["ultimo ejemplo"].center(), a.zonas["ultimo ejemplo"].center()), Izq),
+            Comprobar("el submenú abre el ejemplo", |a| a.proy.nombre == demo::EJEMPLOS.last().unwrap().0),
+            Espera(8),
+            Comprobar("y sus plugins quedan abiertos, si están instalados", |a| demo::surge().is_none() || a.plug.estante.vivos.values().flatten().count() == a.proy.plugins().count()),
+            Hacer(|a| {
+                a.mandar(Orden::IrA(32 * COMPAS));
+                a.alternar();
+            }),
+            Segundos(4.0),
+            Comprobar("suena sin ahogar el procesador", |a| {
+                let c = leer(&a.tablero.carga);
+                println!("      carga {:.0}%, nivel {:.2}", c * 100.0, a.niveles[0][0]);
+                a.niveles[0][0] > 0.05 && c < 0.7
+            }),
+            Foto("0-ultimo-ejemplo"),
+            // Un proyecto nuevo, hecho a mano.
+            Hacer(|a| {
+                a.reemplazar(demo::plantilla(), None);
+                a.poner_modo(false);
+                a.pia = Default::default();
+                a.v_piano = Vista { x: 0.0, y: 700.0, zoom: 1.2 };
+            }),
+            Espera(8),
+            clic(|a| (en_paso(a, 0.0), en_paso(a, 3.0)), Izq),
+            Comprobar("arrastrar pinta cuatro pasos", |a| a.proy.patrones[0].notas[0].len() == 4),
+            clic(|a| (en_paso(a, 1.0), en_paso(a, 1.0)), Izq),
+            Comprobar("otro clic borra el paso", |a| a.proy.patrones[0].notas[0].iter().map(|n| n.inicio).eq([0, 2 * PASO, 3 * PASO])),
+            clic(|a| (en_paso(a, 3.0), en_paso(a, 3.0)), Der),
+            Comprobar("el clic derecho borra", |a| a.proy.patrones[0].notas[0].len() == 2),
+            Tecla(Key::Z, CTRL),
+            Comprobar("Ctrl+Z deshace un solo cambio", |a| a.proy.patrones[0].notas[0].len() == 3),
+            Hacer(|a| {
+                a.elegir_canal(5);
+                a.arriba = Arriba::Piano;
+            }),
+            Espera(5),
+            clic(|a| (en_piano(a, 0.5, 64), en_piano(a, 0.5, 64)), Izq),
+            Comprobar("un clic pone una nota", |a| notas(a).len() == 1 && notas(a)[0] == Nota { inicio: 0, duracion: PASO, tono: 64, fuerza: 0.8 }),
+            clic(|a| (en_piano(a, 0.95, 64), en_piano(a, 3.95, 64)), Izq),
+            Comprobar("el borde la alarga", |a| notas(a)[0].duracion == 4 * PASO),
+            clic(|a| (en_piano(a, 1.0, 64), en_piano(a, 5.0, 67)), Izq),
+            Comprobar("arrastrar la mueve", |a| (notas(a)[0].inicio, notas(a)[0].tono) == (4 * PASO, 67)),
+            Hacer(|a| a.pia.acorde = 2),
+            clic(|a| (en_piano(a, 8.5, 57), en_piano(a, 8.5, 57)), Izq),
+            Comprobar("el acorde menor pone tres notas", |a| notas(a)[1..].iter().map(|n| n.tono).eq([57, 60, 64])),
+            clic(|a| (a.zonas["fuerzas"].left_top() + vec2(8.0 * PASO as f32 * a.v_piano.zoom + 3.0, 40.0), a.zonas["fuerzas"].left_top() + vec2(8.0 * PASO as f32 * a.v_piano.zoom + 3.0, 40.0)), Izq),
+            Comprobar("la fuerza se ajusta abajo", |a| notas(a)[1].fuerza < 0.5 && notas(a)[0].fuerza == 0.8),
+            Tecla(Key::D, CTRL),
+            Comprobar("Ctrl+D duplica la selección", |a| notas(a).len() == 7),
+            Arrastrar(|a| (en_piano(a, 8.3, 54), en_piano(a, 15.5, 70)), Izq, CTRL),
+            Comprobar("Ctrl y arrastrar selecciona", |a| a.sel_notas.len() == 6),
+            Hacer(|a| a.transformar(3)),
+            Comprobar("arpegiar reparte los acordes", |a| notas(a).iter().filter(|n| n.inicio == 9 * PASO).count() == 1),
+            Espera(5),
+            Foto("5-piano-hecho-a-mano"),
+            Tecla(Key::Delete, NO),
+            Comprobar("Suprimir borra la selección", |a| notas(a).len() == 1),
+            // Arreglo.
+            Hacer(|a| {
+                a.arriba = Arriba::Arreglo;
+                a.v_arreglo = Vista { x: 0.0, y: 0.0, zoom: 0.2 };
+            }),
+            Espera(5),
+            clic(|a| (en_arreglo(a, 1.3, 0), en_arreglo(a, 1.3, 0)), Izq),
+            Comprobar("un clic pone el patrón en su compás", |a| a.proy.clips.len() == 1 && a.proy.clips[0].inicio == COMPAS && a.proy.clips[0].duracion == COMPAS),
+            clic(|a| (en_arreglo(a, 1.96, 0), en_arreglo(a, 3.96, 0)), Izq),
+            Comprobar("el clip se estira", |a| a.proy.clips[0].duracion == 3 * COMPAS),
+            clic(|a| (en_arreglo(a, 1.5, 0), en_arreglo(a, 0.5, 2)), Izq),
+            Comprobar("el clip se mueve", |a| (a.proy.clips[0].inicio, a.proy.clips[0].pista) == (0, 2)),
+            Hacer(|a| a.herramienta = Herramienta::Cortar),
+            clic(|a| (en_arreglo(a, 2.01, 2), en_arreglo(a, 2.01, 2)), Izq),
+            Comprobar("la tijera lo parte", |a| a.proy.clips.len() == 2 && a.proy.clips[1].desfase == 2 * COMPAS),
+            Hacer(|a| {
+                a.herramienta = Herramienta::Dibujar;
+                a.automatizar(Destino::CanalVolumen(5));
+            }),
+            Comprobar("se crea la automatización", |a| a.proy.automatizaciones.len() == 1 && a.proy.clips.len() == 3),
+            Espera(12),
+            Foto("6-automatizacion"),
+            Hacer(|a| {
+                a.editando_auto = None;
+                a.poner_modo(false);
+                a.grabando = true;
+                a.elegir_canal(4);
+            }),
+            Espera(4),
+            Tecla(Key::Space, NO),
+            Espera(20),
+            Tecla(Key::Z, NO),
+            Espera(20),
+            Comprobar("grabar escribe la nota tocada", |a| a.proy.patrones[0].notas[4].len() == 1 && a.proy.patrones[0].notas[4][0].tono == 60),
+            Tecla(Key::Space, NO),
+            Hacer(|a| {
+                a.grabando = false;
+                a.agregar(crate::preajustes::buscar("Colchón cálido").canal([128, 148, 240]));
+                a.poner_modo(true);
+            }),
+            Espera(10),
+            Foto("7-sintetizador"),
+            Hacer(|a| {
+                let (h, r) = (a.proy.clone(), a.historia.len());
+                a.mover_historial(true);
+                assert!(r > 0 && a.proy != h);
+                a.mover_historial(false);
+            }),
+            Comprobar("rehacer recupera", |a| a.proy.canales.len() == 7),
+            Hacer(|a| a.abajo = Abajo::Mezclador),
+            Espera(8),
+            clic(|a| (a.zonas["maestra"].left_top() + vec2(24.0, 86.0), a.zonas["maestra"].left_top() + vec2(24.0, 126.0)), Izq),
+            Comprobar("el fader baja la maestra", |a| a.proy.mezcla[0].volumen < 0.7),
+            Tecla(Key::Z, CTRL),
+            Comprobar("el fader se deshace de una vez", |a| a.proy.mezcla[0].volumen == 0.8),
+            Hacer(|a| {
+                let r = std::env::temp_dir().join("leito-robot.wav");
+                exportar::escribir_wav(&r, &exportar::renderizar(a.banco.instantanea(&a.proy), None)).unwrap();
+                a.soltar_archivo(r);
+            }),
+            Comprobar("soltar un WAV crea un canal", |a| a.proy.canales.len() == 8 && a.pincel == Contenido::Audio(7) && a.proy.canales[7].pista > 0),
+            Espera(5),
+            clic(|a| (en_arreglo(a, 0.2, 5), en_arreglo(a, 0.2, 5)), Izq),
+            Comprobar("el audio va al arreglo con su largo", |a| a.proy.clips.last().is_some_and(|c| c.contenido == Contenido::Audio(7) && c.duracion > 3 * COMPAS)),
+            // Escribir en un cuadro de texto no debe tocar notas ni disparar atajos.
+            clic(|a| (a.zonas["buscar"].center(), a.zonas["buscar"].center()), Izq),
+            Texto("bajo z"),
+            Tecla(Key::Z, NO),
+            Tecla(Key::Space, NO),
+            Comprobar("escribir no toca notas", |a| a.pulsadas.is_empty() && !a.tocando() && a.busqueda() == "bajo z"),
+            Foto("8-audio"),
+            Tamano(1240.0, 700.0),
+            Espera(25),
+            Hacer(|a| a.avisar("Aviso de prueba", false)),
+            Segundos(3.0),
+            Comprobar("el aviso sigue a los 3 segundos", |a| a.aviso.is_some()),
+            Segundos(2.0),
+            Comprobar("a los 5 segundos ya se fue", |a| a.aviso.is_none()),
+            Foto("9-ventana-chica"),
+            Hacer(|a| {
+                let _ = std::fs::remove_file(&a.proy.canales[7].ruta_muestra);
+            }),
+        ];
+        // Con `--robot CARPETA PLUGINS` también se prueban los VST de esa carpeta.
+        let mut pasos: std::collections::VecDeque<Paso> = pasos.into();
+        if carpeta_plugins().is_some() {
+            pasos.extend(pasos_plugins());
+        }
+        Robot { carpeta, pasos, pendientes: Default::default(), espera: 0, hasta: None, fallos: 0, modificadores: Modifiers::NONE }
+    }
+}
+
+fn carpeta_plugins() -> Option<PathBuf> {
+    std::env::args().nth(3).map(PathBuf::from)
+}
+
+fn nivel_plugin(a: &App) -> f64 {
+    let d = a.proy.canales.last().and_then(|c| c.plugin.as_ref());
+    d.and_then(|d| a.plug.estante.vivo(d.id)).map_or(-1.0, |p| p.valor(p.params()[0].id))
+}
+
+/// La carpeta trae `Prueba.vst3` y `prueba_vst2.dll` (`.so` en Linux) (ver `plugins-prueba`) otra copia de este llamada
+/// `se_cae.dll`, que falla a propósito, y una biblioteca de 32 bits como `viejo.vst3`.
+fn pasos_plugins() -> Vec<Paso> {
+    use Paso::*;
+    use PointerButton::Primary as Izq;
+    const NO: Modifiers = Modifiers::NONE;
+    let poner = |n: &'static str| -> fn(&mut App) {
+        match n {
+            "tres" => |a| a.poner_plugin(&a.fichas().iter().find(|f| f.nombre == "Prueba Tres").unwrap().clone()),
+            "dos" => |a| a.poner_plugin(&a.fichas().iter().find(|f| f.nombre == "Prueba Dos").unwrap().clone()),
+            _ => |a| a.poner_plugin(&a.fichas().iter().find(|f| f.nombre == "Prueba Ganancia").unwrap().clone()),
+        }
+    };
+    let mut v = vec![
+        // Sale del cuadro de búsqueda, que se quedaría con Ctrl+Z.
+        Tecla(Key::Escape, NO),
+        Tamano(1440.0, 860.0),
+        Hacer(|a| {
+            a.reemplazar(Proyecto::vacio(), None);
+            a.poner_modo(false);
+            a.exp = Default::default();
+            a.exp.hoja = explorador::Hoja::Plugins;
+            a.plug.catalogo.carpetas = carpeta_plugins().into_iter().collect();
+            a.buscar_plugins(true, false);
+        }),
+        Segundos(6.0),
+        Comprobar("la búsqueda encuentra los tres plugins", |a| a.fichas().iter().map(|f| f.nombre.as_str()).eq(["Prueba Dos", "Prueba Ganancia", "Prueba Tres"])),
+        Comprobar("y explica los que no sirven, aunque se caigan", |a| {
+            let mal: Vec<_> = a.plug.catalogo.fallidos().map(|f| f.1.as_str()).collect();
+            mal.len() == 2 && mal.iter().any(|m| m.contains("Se cayó")) && mal.iter().any(|m| m.contains("32 bits"))
+        }),
+    ];
+    for (n, foto) in [("tres", "10-vst3"), ("dos", "11-vst2")] {
+        v.extend([
+            Hacer(poner(n)),
+            Espera(10),
+            Comprobar("el plugin queda en un canal y abierto", |a| (nivel_plugin(a) - 0.5).abs() < 1e-6),
+            Hacer(|a| a.nota_on(60, 0.9)),
+            Segundos(0.4),
+            Comprobar("suena al tocarlo", |a| a.niveles_canal[a.canal] > 0.1 && a.niveles[0][0] > 0.05),
+            Hacer(|a| a.nota_off(60)),
+            Segundos(1.5),
+            Comprobar("se calla al soltarlo", |a| a.niveles_canal[a.canal] < 0.01),
+            Arrastrar(|a| (a.plug.primer_control.get().left_center() + vec2(8.0, 0.0), a.plug.primer_control.get().left_center() + vec2(60.0, 0.0)), Izq, NO),
+            Comprobar("el control del panel lo mueve", |a| (0.1..0.3).contains(&nivel_plugin(a)) && a.sin_guardar()),
+            Hacer(|a| {
+                let d = a.proy.canales.last().unwrap().plugin.clone().unwrap();
+                a.abrir_plugin(d.id, &d.ficha.nombre);
+            }),
+            Espera(20),
+            Comprobar("se abre la ventana del plugin", |a| a.plug.estante.ventanas_abiertas() == 1),
+            Foto(foto),
+            Hacer(|a| a.proy.borrar_canal(a.proy.canales.len() - 1)),
+            Espera(10),
+            Comprobar("borrar el canal cierra plugin y ventana", |a| a.plug.estante.vivos.is_empty() && a.plug.estante.ventanas_abiertas() == 0),
+            Tecla(Key::Z, Modifiers::COMMAND),
+            Espera(10),
+            Comprobar("deshacer lo devuelve como estaba", |a| (0.1..0.3).contains(&nivel_plugin(a))),
+            Hacer(|a| a.reemplazar(Proyecto::vacio(), None)),
+            Espera(10),
+        ]);
+    }
+    v.extend([
+        Hacer(|a| a.agregar(crate::preajustes::buscar("Órgano suave").canal([128, 148, 240]))),
+        Hacer(poner("ganancia")),
+        Espera(10),
+        Comprobar("el efecto va a la pista del canal", |a| a.pista == a.proy.canales[0].pista && a.proy.mezcla[a.pista].efectos[0].as_ref().is_some_and(|e| e.plugin.is_some())),
+        Hacer(|a| {
+            let k = a.plug.estante.vivos.values().flatten().next().unwrap().params()[0].id as usize;
+            a.automatizar(Destino::EfectoParam(a.pista, 0, k));
+        }),
+        Espera(10),
+        Comprobar("se automatiza con su nombre", |a| a.proy.automatizaciones[0].nombre == "Prueba Ganancia · Nivel"),
+        Foto("12-efecto"),
+        Espera(10),
+    ]);
+    v
+}
+
+fn escribir_png(ruta: PathBuf, i: &ColorImage) {
+    let Ok(f) = std::fs::File::create(ruta) else { return };
+    let mut e = png::Encoder::new(std::io::BufWriter::new(f), i.resolution()[0] as u32, i.resolution()[1] as u32);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    let datos: Vec<u8> = i.pixels().iter().flat_map(|p| p.to_array()).collect();
+    if let Ok(mut w) = e.write_header() {
+        let _ = w.write_image_data(&datos);
+    }
+}
+
+pub fn intervenir(app: &mut App, ctx: &egui::Context, crudo: &mut RawInput) {
+    let Some(mut r) = app.robot.take() else { return };
+    // Lo que haga la persona con el ratón mientras tanto no cuenta.
+    crudo.events.retain(|e| !matches!(e, Event::PointerMoved(_) | Event::PointerButton { .. } | Event::PointerGone | Event::Key { .. } | Event::Text(_) | Event::ModifiersChanged(_) | Event::MouseWheel { .. }));
+    if let Some(e) = r.pendientes.pop_front() {
+        crudo.events.push(Event::ModifiersChanged(r.modificadores));
+        crudo.events.extend(e);
+        app.robot = Some(r);
+        return;
+    }
+    r.modificadores = Modifiers::NONE;
+    crudo.events.push(Event::ModifiersChanged(Modifiers::NONE));
+    if r.hasta.is_some_and(|t| std::time::Instant::now() < t) {
+        app.robot = Some(r);
+        return;
+    }
+    if r.espera > 0 {
+        r.espera -= 1;
+        app.robot = Some(r);
+        return;
+    }
+    match r.pasos.pop_front() {
+        None => {
+            println!("{}", if r.fallos == 0 { "ROBOT: todo bien".into() } else { format!("ROBOT: {} fallos", r.fallos) });
+            app.salir = true;
+            return;
+        }
+        Some(Paso::Espera(n)) => r.espera = n,
+        Some(Paso::Segundos(s)) => r.hasta = Some(std::time::Instant::now() + std::time::Duration::from_secs_f32(s)),
+        Some(Paso::Hacer(f)) => f(app),
+        Some(Paso::Arrastrar(f, button, modifiers)) => {
+            let (a, b) = f(app);
+            r.modificadores = modifiers;
+            let boton = |pos, pressed| Event::PointerButton { pos, button, pressed, modifiers };
+            r.pendientes.extend([vec![Event::PointerMoved(a)], vec![Event::PointerMoved(a)], vec![boton(a, true)], vec![]]);
+            if a != b {
+                for k in 1..=8 {
+                    r.pendientes.push_back(vec![Event::PointerMoved(a + (b - a) * k as f32 / 8.0)]);
+                }
+            }
+            r.pendientes.extend([vec![boton(b, false)], vec![], vec![Event::PointerGone], vec![]]);
+            // Una pausa para que dos clics seguidos no cuenten como doble clic.
+            r.espera = 25;
+        }
+        Some(Paso::Tecla(key, modifiers)) => {
+            r.modificadores = modifiers;
+            let t = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
+            r.pendientes.extend([vec![t(true)], vec![], vec![], vec![], vec![t(false)], vec![], vec![]]);
+        }
+        Some(Paso::Mover(f)) => r.pendientes.extend([vec![Event::PointerMoved(f(app))], vec![], vec![]]),
+        Some(Paso::Texto(t)) => r.pendientes.extend([vec![Event::Text(t.into())], vec![], vec![]]),
+        Some(Paso::Tamano(x, y)) => ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(x, y))),
+        Some(Paso::Foto(n)) => {
+            let ruta = r.carpeta.join(format!("{n}.png"));
+            ctx.send_viewport_cmd(ViewportCommand::Screenshot(ScreenshotCallback::new(move |i| escribir_png(ruta, &i))));
+            r.espera = 6;
+        }
+        Some(Paso::Comprobar(n, f)) => {
+            let ok = f(app);
+            r.fallos += !ok as u32;
+            println!("{} {n}", if ok { "bien " } else { "FALLA" });
+            if !ok {
+                println!("      notas {:?}\n      clips {:?} pos {}", app.proy.patrones[app.patron].notas.get(app.canal), app.proy.clips.iter().take(4).collect::<Vec<_>>(), app.posicion());
+            }
+        }
+    }
+    app.robot = Some(r);
+}

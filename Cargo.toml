@@ -1,0 +1,45 @@
+[package]
+name = "leito-studio"
+version = "0.1.0"
+description = "Un estudio para hacer música, escrito en Rust"
+edition = "2024"
+
+[dependencies]
+cpal = "0.18"
+eframe = "0.38"
+hound = "3.5"
+midir = "0.11"
+png = "0.18.1"
+rfd = "0.18"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+vst3 = "0.3"
+raw-window-handle = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Registry", "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+x11rb = { version = "0.13", features = ["resource_manager"] }
+
+# El ícono del .exe.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+# Plugins pequeños para las pruebas, hechos con bibliotecas ajenas: si el programa entendiera mal
+# el formato, estos no funcionarían.
+[workspace]
+members = ["plugins-prueba/vst2", "plugins-prueba/vst3"]
+
+[profile.release]
+opt-level = 3
+incremental = true
+codegen-units = 16
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_Xps"] }

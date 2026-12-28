@@ -1,0 +1,199 @@
+name: Linux
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["docs/**", ".github/workflows/guia.yml"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Ubuntu 22.04 a propósito: lo que se compila aquí abre también en distribuciones más nuevas.
+  empaquetar:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+          rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux
+      - run: cargo build --release --locked -p leito-studio
+      - run: cargo build --release --locked -p prueba-vst2 -p prueba-vst3
+      - name: Herramienta de AppImage
+        run: |
+          mkdir -p herramientas && cd herramientas
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fsSL -o runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          sha256sum -c <<FIN
+          ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64
+          FIN
+          chmod +x appimagetool
+      - run: bash empaquetar/linux.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leito-studio-linux
+          path: dist/
+          if-no-files-found: error
+      - name: Plugins para el robot
+        run: |
+          mkdir plugs
+          cp target/release/libprueba_vst3.so plugs/Prueba.vst3
+          cp target/release/libprueba_vst2.so plugs/prueba_vst2.so
+          cp target/release/libprueba_vst2.so plugs/se_cae.so
+          { printf '\177ELF\001\001\001'; head -c 11 /dev/zero; printf '\003\000'; } > plugs/viejo.vst3
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugins-de-prueba
+          path: plugs/
+          retention-days: 3
+
+  pruebas:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config xvfb
+          rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-pruebas
+      - run: xvfb-run -a cargo test --release --locked
+      - run: cargo test --release --locked velocidad -- --ignored --nocapture
+
+  # Un plugin de verdad, no solo los nuestros.
+  surge:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencias y Surge XT
+        run: |
+          curl -fsSL -o /tmp/surge.deb https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-linux-x64-1.3.4.deb
+          echo "209543b5dc9a614b3d47c5ec1bfbc13a  /tmp/surge.deb" | md5sum -c
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config xvfb /tmp/surge.deb
+          rustup toolchain install stable --profile minimal && rustup default stable
+          mkdir fotos
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-pruebas
+          save-if: false
+      - run: xvfb-run -a -s "-screen 0 1600x1200x24" cargo test --release --locked instalados -- --ignored --nocapture
+        env:
+          LEITO_PLUGINS: /usr/lib/vst3
+          TMPDIR: ${{ github.workspace }}/fotos
+      - run: cargo test --release --locked niebla -- --nocapture
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: surge-xt
+          path: fotos/*.png
+
+  # Instala el .deb y maneja la ventana con clics simulados.
+  robot:
+    needs: empaquetar
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: leito-studio-linux
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugins-de-prueba
+          path: plugs
+      - name: Instalar
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./leito-studio_*_amd64.deb xvfb openbox pulseaudio libasound2-plugins
+      - name: Robot
+        timeout-minutes: 12
+        run: |
+          mkdir fotos
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=nada
+          pactl set-default-sink nada
+          printf 'pcm.!default pulse\nctl.!default pulse\n' > ~/.asoundrc
+          xvfb-run -a -s "-screen 0 1600x1000x24" sh -c 'openbox & sleep 1; leito-studio --robot fotos plugs' 2>&1 | tee fotos/robot.txt
+          grep -q "ROBOT: todo bien" fotos/robot.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: robot
+          path: fotos/
+
+  # Distribuciones recién instaladas: que el paquete traiga todo lo que necesita.
+  distribuciones:
+    needs: empaquetar
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { imagen: "debian:12", paquete: deb }
+          - { imagen: "debian:13", paquete: deb }
+          - { imagen: "ubuntu:24.04", paquete: deb }
+          - { imagen: "debian:13", paquete: tar }
+          - { imagen: "fedora:latest", paquete: appimage }
+          - { imagen: "archlinux:latest", paquete: appimage }
+    name: ${{ matrix.imagen }} (${{ matrix.paquete }})
+    container: ${{ matrix.imagen }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: leito-studio-linux
+      - name: Instalar
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          case ${{ matrix.paquete }} in
+            deb) apt-get update; apt-get install -y ./leito-studio_*_amd64.deb xvfb xauth ;;
+            tar) apt-get update; apt-get install -y libasound2t64 libgl1 libegl1 libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0 mesa-vulkan-drivers xvfb xauth
+                 tar xzf leito-studio-*.tar.gz; leito-studio-*/instalar.sh; ln -s ~/.local/bin/leito-studio /usr/bin/leito-studio ;;
+            appimage)
+                 if command -v dnf; then dnf install -y alsa-lib mesa-libGL mesa-libEGL mesa-vulkan-drivers libX11-xcb libXcursor libXi libxkbcommon-x11 xorg-x11-server-Xvfb xauth
+                 else pacman -Syu --noconfirm alsa-lib mesa vulkan-swrast libxcursor libxi libxkbcommon-x11 xorg-server-xvfb xorg-xauth; fi
+                 chmod +x Leito_Studio-*.AppImage; ln -s "$PWD"/Leito_Studio-*.AppImage /usr/bin/leito-studio
+                 echo APPIMAGE_EXTRACT_AND_RUN=1 >> "$GITHUB_ENV" ;;
+          esac
+      - name: Exportar una canción
+        run: |
+          leito-studio --exportar "Río de madrugada" cancion.wav
+          test "$(stat -c %s cancion.wav)" -gt 20000000
+      - name: Abrir la ventana
+        run: |
+          codigo=0
+          xvfb-run -a -s "-screen 0 1600x1000x24" timeout 15 leito-studio || codigo=$?
+          # 124: seguía abierta cuando se le acabó el tiempo.
+          test $codigo -eq 124
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [empaquetar, pruebas, surge, robot, distribuciones]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: leito-studio-linux
+          path: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Leito Studio ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
