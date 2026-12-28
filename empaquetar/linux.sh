@@ -1,5 +1,5 @@
 #!/bin/bash
-# Arma los paquetes de Linux en dist/ a partir de target/release/leito-studio.
+# Arma los paquetes de Linux en dist/ a partir de target/release: el programa y sus plugins.
 # Si existe herramientas/appimagetool (con su runtime), también arma el AppImage.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,6 +8,9 @@ rm -rf dist
 arbol=dist/arbol
 install -Dm755 target/release/leito-studio $arbol/bin/leito-studio
 strip $arbol/bin/leito-studio
+install -Dm644 target/release/libleito_lama.so "$arbol/lib/leito-studio/plugins/El Leito Lama.vst3"
+install -Dm644 target/release/libleito_robot.so "$arbol/lib/leito-studio/plugins/Leito Robot.vst3"
+strip "$arbol/lib/leito-studio/plugins/"*.vst3
 install -Dm644 empaquetar/leito-studio.desktop $arbol/share/applications/leito-studio.desktop
 install -Dm644 empaquetar/leito-studio.xml $arbol/share/mime/packages/leito-studio.xml
 for n in 64 256 512; do

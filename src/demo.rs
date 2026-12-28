@@ -386,8 +386,7 @@ pub fn neon() -> Proyecto {
 /// Canciones del menú Archivo → Ejemplos: (nombre, estilo, quién la arma).
 /// Basta agregar una línea aquí para que aparezca en el menú, la línea de comandos y las pruebas.
 pub const EJEMPLOS: &[(&str, &str, fn() -> Proyecto)] =
-    &[("Río de madrugada", "Cumbia electrónica", cancion), ("Neón en la Oriental", "House", neon), ("Páramo a 174", "Drum and bass", paramo), ("Despacio se suelta", "Pop", soltar), ("Marea magenta", "Synthwave de tráiler", marea), ("Niebla en el embalse", "Cumbia · Surge XT · 96 ppm", niebla)
-];
+    &[("Río de madrugada", "Cumbia electrónica", cancion), ("Neón en la Oriental", "House", neon), ("Páramo a 174", "Drum and bass", paramo), ("Despacio se suelta", "Pop", soltar), ("Marea magenta", "Synthwave de tráiler", marea), ("Niebla en el embalse", "Cumbia · Surge XT · 96 ppm", niebla), ("Estepa de neón", "Canto de garganta · El Leito Lama", estepa), ("Gato de lata", "House · Leito Robot", lata)];
 
 /// «Páramo a 174»: drum and bass atmosférico, compuesto para este programa.
 pub fn paramo() -> Proyecto {
@@ -1176,6 +1175,292 @@ pub fn niebla() -> Proyecto {
     let i = p.automatizaciones.len();
     p.automatizaciones.push(Automatizacion { nombre: "La niebla se abre".into(), destino: Destino::EfectoParam(2, 0, 1), puntos: vec![(0, 0.45), (4 * COMPAS, 0.65), (12 * COMPAS, 0.80), (28 * COMPAS, 0.70), (32 * COMPAS, 0.95), (40 * COMPAS, 0.95), (44 * COMPAS, 0.40)] });
     p.clips.push(Clip { pista: 12, inicio: 0, duracion: 44 * COMPAS, desfase: 0, contenido: Contenido::Automatizacion(i) });
+    p.normalizar();
+    p
+}
+
+/// Un canal con El Leito Lama. `ajustes` van como los guarda el plugin.
+fn canal_lama(nombre: &str, ajustes: &[(&str, f32)], color: [u8; 3]) -> Canal {
+    canal_propio(crate::vst::buscar::ficha_lama(), nombre, ajustes, color)
+}
+
+/// Un canal con uno de los plugins que vienen con el programa.
+fn canal_propio(ficha: Ficha, nombre: &str, ajustes: &[(&str, f32)], color: [u8; 3]) -> Canal {
+    let mut c = Canal::de_plugin(ficha, color);
+    c.nombre = nombre.into();
+    let t = format!(r#"{{"version":"1.0.0","params":{{{}}},"fields":{{}}}}"#, ajustes.iter().map(|(n, v)| if *n == "palabra" { format!(r#""{n}":{{"i32":{v}}}"#) } else { format!(r#""{n}":{{"f32":{v:?}}}"#) }).collect::<Vec<_>>().join(","));
+    let mut e = (t.len() as u32).to_le_bytes().to_vec();
+    e.extend(t.into_bytes());
+    if let Some(p) = &mut c.plugin {
+        p.estado = Estado(e.into());
+    }
+    c
+}
+
+/// El número con que los plugins propios conocen un parámetro.
+fn param_lama(id: &str) -> usize {
+    (id.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) & 0x7fff_ffff) as usize
+}
+
+/// «Estepa de neón»: tecno a galope con canto de garganta. Todas las voces son de El Leito Lama.
+pub fn estepa() -> Proyecto {
+    let mut p = Proyecto::vacio();
+    p.nombre = "Estepa de neón".into();
+    p.tempo = 124.0;
+    p.patrones.clear();
+    let voces: [(&str, f32, f32, usize, &[(&str, f32)]); 5] = [
+        ("Garganta grave", 0.90, 0.0, 1, &[("garganta", 0.7), ("silabas", 0.0), ("vocal", 0.2), ("cabeza", 0.32), ("vibrato", 0.1), ("deslizar", 0.3), ("eco", 0.1), ("volumen", 0.7)]),
+        ("Silbo de armónicos", 0.60, 0.1, 2, &[("garganta", 1.0), ("silabas", 0.0), ("vocal", 0.2), ("cabeza", 0.55), ("vibrato", 0.15), ("deslizar", 0.2), ("eco", 0.3), ("volumen", 0.7)]),
+        ("Canto largo", 0.62, 0.0, 3, &[("garganta", 0.0), ("silabas", 0.5), ("vocal", 0.5), ("cabeza", 0.52), ("vibrato", 0.75), ("deslizar", 0.42), ("eco", 0.35), ("volumen", 0.7)]),
+        ("Coro izquierdo", 0.80, -0.5, 4, &[("garganta", 0.55), ("silabas", 0.45), ("vocal", 0.42), ("cabeza", 0.30), ("vibrato", 0.0), ("deslizar", 0.12), ("eco", 0.0), ("volumen", 0.7)]),
+        ("Coro derecho", 0.80, 0.5, 4, &[("garganta", 0.35), ("silabas", 0.35), ("vocal", 0.46), ("cabeza", 0.42), ("vibrato", 0.1), ("deslizar", 0.2), ("eco", 0.0), ("volumen", 0.7)]),
+    ];
+    for (n, v, pan, t, ajustes) in voces {
+        let mut c = canal_lama(n, ajustes, color_de(p.canales.len()));
+        (c.volumen, c.paneo, c.pista) = (v, pan, t);
+        p.agregar_canal(c);
+    }
+    for (n, v, pan, t) in [
+        ("Subgrave", 0.76, 0.0, 5), ("Bajo de sierra", 0.95, 0.0, 5), ("Tiple", 0.95, 0.25, 6), ("Líder brillante", 0.62, -0.1, 6), ("Bruma", 0.45, 0.0, 7), ("Colchón cálido", 0.50, 0.0, 7),
+        ("Bombo redondo", 0.86, 0.0, 8), ("Aplauso", 1.0, 0.0, 9), ("Tambora", 0.56, -0.2, 9), ("Tom", 0.66, 0.25, 9), ("Charles abierto", 0.62, 0.15, 10), ("Maraca", 0.92, -0.3, 10),
+        ("Platillo", 1.05, 0.0, 10), ("Subida de ruido", 0.50, 0.0, 11), ("Caja firme", 1.05, 0.0, 9),
+    ] {
+        let mut c = buscar(n).canal(color_de(p.canales.len()));
+        (c.volumen, c.paneo, c.pista) = (v, pan, t);
+        p.agregar_canal(c);
+    }
+    let [grave, silbo, canto, coro_i, coro_d, sub, sierra, tiple, lider, bruma, colch, bombo, aplauso, tambora, tom, abierto, maraca, plat, subida, caja] = std::array::from_fn(|i| i);
+
+    // Escala de cinco notas de Re: Re, Mi, Fa sostenido, La y Si.
+    const RAICES: [u8; 8] = [38, 38, 35, 35, 33, 35, 38, 38];
+    const ACORDES: [[u8; 3]; 8] = [[57, 62, 66], [57, 62, 66], [59, 62, 66], [59, 62, 66], [57, 61, 64], [59, 62, 66], [57, 62, 66], [57, 62, 64]];
+    let por_compas = |f: &dyn Fn(u32, usize) -> Vec<Nota>| (0..8).flat_map(|i| f(i as u32 * 16, i)).collect::<Vec<_>>();
+    let largos = |n: usize| (0..n).flat_map(|i| ACORDES[i % 8].iter().flat_map(move |t| linea(&[(i as u32 * 16, 16, *t)], 0.72))).collect::<Vec<_>>();
+    // Dos golpes y silencio, como los cascos.
+    let galope = |c: u32, i: usize| (0..4).flat_map(|k| linea(&[(c + k * 4 + 2, 1, RAICES[i]), (c + k * 4 + 3, 1, RAICES[i] + if k == 3 { 12 } else { 0 })], 0.9)).collect::<Vec<_>>();
+    let cuerdas = |c: u32, i: usize| {
+        let a = ACORDES[i];
+        [(0, 0), (2, 0), (3, 1), (4, 2), (6, 1), (7, 2), (8, 0), (10, 0), (11, 1), (12, 2), (14, 1), (15, 0)].iter().flat_map(|&(k, n)| linea(&[(c + k, 1, a[n] + 12)], 0.78)).collect::<Vec<_>>()
+    };
+    let grito = [(0, 2, 50), (2, 1, 50), (3, 1, 50), (4, 3, 52), (8, 2, 50), (10, 1, 50), (11, 1, 50), (12, 3, 47), (16, 2, 50), (18, 1, 50), (19, 1, 50), (20, 3, 54), (24, 2, 52), (26, 1, 52), (27, 1, 50), (28, 3, 45)];
+    let mudar = |n: &[(u32, u32, u8)], f: &dyn Fn(u8) -> u8| n.iter().map(|x| (x.0, x.1, f(x.2))).collect::<Vec<_>>();
+    // El segundo coro canta la quinta de abajo, o lo que quede más cerca en la escala.
+    let quinta = |t: u8| match t { 50 => 57, 52 => 59, 54 => 62, 47 => 54, _ => 52 };
+    let urtiin = [
+        (0, 10, 62), (10, 1, 64), (11, 1, 66), (12, 8, 69), (20, 2, 66), (22, 2, 64), (24, 9, 66), (36, 8, 71), (44, 2, 69), (46, 2, 71), (48, 12, 69), (61, 1, 66), (62, 2, 66),
+        (64, 8, 64), (72, 1, 66), (73, 1, 64), (74, 5, 61), (80, 6, 62), (88, 6, 59), (96, 12, 62), (108, 2, 64), (110, 2, 66), (112, 14, 62),
+    ];
+
+    let nuevo = |p: &mut Proyecto, nombre: &str, compases: u32, partes: Vec<(usize, Vec<Nota>)>| {
+        let i = p.nuevo_patron();
+        (p.patrones[i].nombre, p.patrones[i].compases) = (nombre.into(), compases);
+        partes.into_iter().for_each(|(c, n)| p.patrones[i].notas[c].extend(n));
+        i
+    };
+    let bordon = nuevo(&mut p, "Garganta", 4, vec![(grave, linea(&[(0, 30, 50), (32, 14, 47), (48, 15, 50)], 0.95))]);
+    let armonicos = nuevo(&mut p, "Silbo", 4, vec![(silbo, linea(&[(0, 62, 50)], 0.95))]);
+    let estepa = nuevo(&mut p, "Canto largo", 8, vec![(canto, linea(&urtiin, 0.9))]);
+    let coro = nuevo(&mut p, "Coro", 2, vec![(coro_i, linea(&grito, 0.95)), (coro_d, linea(&mudar(&grito, &quinta), 0.85))]);
+    let hu = nuevo(&mut p, "¡Hu!", 1, vec![(coro_i, linea(&[(0, 2, 50), (8, 2, 50)], 1.0)), (coro_d, linea(&[(0, 2, 57), (8, 2, 57)], 0.9))]);
+    let aire = nuevo(&mut p, "Viento", 8, vec![(bruma, largos(8))]);
+    let colchon = nuevo(&mut p, "Colchón", 8, vec![(colch, largos(8))]);
+    let cascos = nuevo(&mut p, "Cascos", 1, vec![(tambora, golpes("X.xxX.xxX.xxX.xx", 60, 1)), (tom, golpes("......x.......x.", 60, 1))]);
+    let baile = nuevo(&mut p, "Bombo", 1, vec![(bombo, golpes("X...X...X...X...", 60, 1)), (abierto, golpes("..X...X...X...X.", 60, 1))]);
+    let palmas = nuevo(&mut p, "Palmas y maraca", 1, vec![(aplauso, golpes("....X.......X...", 60, 1)), (maraca, golpes("x.xXx.xXx.xXx.xX", 60, 1))]);
+    let bajo = nuevo(&mut p, "Bajo a galope", 8, vec![(sub, por_compas(&galope)), (sierra, por_compas(&|c, i| galope(c, i).into_iter().map(|n| Nota { tono: n.tono + 12, ..n }).collect()))]);
+    let hondo = nuevo(&mut p, "Bajo quieto", 8, vec![(sub, por_compas(&|c, i| linea(&[(c, 15, RAICES[i])], 0.32)))]);
+    let punteo = nuevo(&mut p, "Tiple a galope", 8, vec![(tiple, por_compas(&cuerdas))]);
+    let arriba = nuevo(&mut p, "Líder", 2, vec![(lider, linea(&mudar(&grito, &|t| t + 24), 0.8))]);
+    let platillo = nuevo(&mut p, "Platillo", 1, vec![(plat, golpes("X...............", 60, 1))]);
+    let sube = nuevo(&mut p, "Subida", 4, vec![(subida, linea(&[(0, 64, 60)], 0.85))]);
+    let redoble = nuevo(&mut p, "Redoble", 4, vec![(caja, (0..64u32).filter(|i| if *i < 32 { i % 4 == 0 } else if *i < 48 { i % 2 == 0 } else { *i < 62 }).map(|i| Nota { inicio: i * S, duracion: S, tono: 60, fuerza: 0.35 + 0.6 * i as f32 / 64.0 }).collect())]);
+
+    for (i, n) in [(1, "Garganta"), (2, "Silbo"), (3, "Canto largo"), (4, "Coro"), (5, "Bajos"), (6, "Cuerdas"), (7, "Ambiente"), (8, "Bombo"), (9, "Tambores"), (10, "Platos"), (11, "Subidas"), (15, "Sala"), (16, "Eco")] {
+        p.mezcla[i].nombre = n.into();
+    }
+    p.mezcla[0].efectos[0] = efecto(E::Ecualizador, &[(0, -0.5), (1, 50.0), (2, -1.5), (3, 320.0), (4, 0.8), (5, 3000.0), (6, 2.0), (7, 9000.0)]);
+    p.mezcla[0].efectos[1] = efecto(E::Compresor, &[(0, -12.0), (1, 1.8), (2, 25.0), (3, 140.0), (4, 2.0)]);
+    p.mezcla[0].efectos[2] = efecto(E::Limitador, &[(0, 0.5), (1, -0.6)]);
+    p.mezcla[1].efectos[0] = efecto(E::Compresor, &[(0, -22.0), (1, 3.0), (2, 8.0), (3, 140.0), (4, 3.0)]);
+    p.mezcla[1].efectos[1] = efecto(E::Ecualizador, &[(2, 2.0), (3, 400.0), (4, -9.0), (5, 1250.0), (6, -5.0), (7, 3000.0)]);
+    // Al silbo se le quita el cuerpo, que ya lo pone la voz grave.
+    p.mezcla[2].efectos[0] = efecto(E::Ecualizador, &[(0, -14.0), (1, 420.0), (4, 3.0), (5, 1500.0)]);
+    p.mezcla[3].efectos[0] = efecto(E::Ecualizador, &[(0, -5.0), (1, 160.0), (4, 2.5), (5, 2600.0), (6, 2.0), (7, 8000.0)]);
+    p.mezcla[3].efectos[1] = efecto(E::Compresor, &[(0, -22.0), (1, 3.0), (2, 6.0), (3, 140.0), (4, 3.0)]);
+    p.mezcla[4].efectos[0] = efecto(E::Compresor, &[(0, -22.0), (1, 4.0), (2, 4.0), (3, 90.0), (4, 4.0)]);
+    p.mezcla[4].efectos[1] = efecto(E::Ecualizador, &[(0, -2.0), (1, 110.0), (4, 3.0), (5, 1900.0)]);
+    p.mezcla[5].efectos[0] = efecto(E::Compresor, &[(0, -24.0), (1, 4.0), (2, 2.0), (3, 110.0), (4, 1.0), (5, 8.0)]);
+    p.mezcla[6].efectos[0] = efecto(E::Ecualizador, &[(0, -6.0), (1, 220.0)]);
+    p.mezcla[7].efectos[0] = efecto(E::Filtro, &[(1, 6000.0)]);
+    p.mezcla[7].efectos[1] = efecto(E::Compresor, &[(0, -30.0), (1, 4.0), (2, 2.0), (3, 200.0), (5, 8.0)]);
+    p.mezcla[7].efectos[2] = efecto(E::Ecualizador, &[(0, -6.0), (1, 200.0)]);
+    p.mezcla[15].efectos[0] = efecto(E::Reverberacion, &[(0, 0.88), (2, 30.0), (3, 240.0), (4, 1.0)]);
+    p.mezcla[16].efectos[0] = efecto(E::Retardo, &[(0, 3.0), (1, 0.42), (2, 3600.0), (4, 1.0)]);
+    p.mezcla[16].volumen = 0.6;
+    for (t, d, n) in [(1, 15, 0.12), (2, 15, 0.35), (2, 16, 0.2), (3, 15, 0.28), (3, 16, 0.14), (4, 15, 0.12), (6, 15, 0.14), (6, 16, 0.16), (7, 15, 0.2), (9, 15, 0.14), (10, 15, 0.06), (11, 15, 0.3)] {
+        p.mezcla[t].envios.push(Envio { destino: d, nivel: n });
+    }
+
+    for (pista, c, n, pat) in [
+        (0, 0, 32, bordon), (0, 40, 24, bordon), (1, 4, 12, armonicos), (1, 32, 12, armonicos), (1, 52, 14, armonicos),
+        (2, 24, 8, estepa), (2, 32, 8, estepa), (2, 52, 8, estepa),
+        (3, 12, 4, hu), (3, 16, 8, coro), (3, 40, 4, hu), (3, 44, 16, coro),
+        (4, 0, 8, aire), (4, 32, 8, aire), (4, 60, 6, aire), (5, 24, 8, colchon), (5, 40, 4, colchon), (5, 44, 16, colchon),
+        (6, 8, 23, cascos), (6, 40, 3, cascos), (6, 44, 18, cascos), (7, 16, 15, baile), (7, 44, 16, baile), (8, 20, 11, palmas), (8, 44, 16, palmas),
+        (9, 8, 8, hondo), (9, 16, 16, bajo), (9, 32, 8, hondo), (9, 44, 16, bajo),
+        (10, 24, 8, punteo), (10, 36, 4, punteo), (10, 44, 16, punteo), (11, 44, 8, arriba),
+        (12, 8, 1, platillo), (12, 16, 1, platillo), (12, 24, 1, platillo), (12, 32, 1, platillo), (12, 44, 1, platillo), (12, 52, 1, platillo), (12, 60, 1, platillo),
+        (13, 12, 4, sube), (13, 40, 4, sube), (14, 40, 4, redoble),
+    ] {
+        p.clips.push(Clip { pista, inicio: c * COMPAS, duracion: n * COMPAS, desfase: 0, contenido: Contenido::Patron(pat) });
+    }
+
+    let total = 66 * COMPAS;
+    let curva = |p: &mut Proyecto, nombre: &str, destino: Destino, pista: usize, inicio: u32, duracion: u32, puntos: Vec<(u32, f32)>| {
+        let i = p.automatizaciones.len();
+        p.automatizaciones.push(Automatizacion { nombre: nombre.into(), destino, puntos });
+        p.clips.push(Clip { pista, inicio: inicio * COMPAS, duracion: duracion * COMPAS, desfase: 0, contenido: Contenido::Automatizacion(i) });
+    };
+    // La melodía del silbo no está en las notas: es la vocal, que escoge el armónico. Va por escalones.
+    let saltos = [(0, 1), (8, 2), (12, 3), (16, 4), (26, 3), (28, 2), (32, 3), (40, 2), (44, 1), (48, 2), (52, 0), (56, 1)];
+    let melodia = |desde: u32, n: u32| {
+        let mut v: Vec<(u32, f32)> = vec![];
+        for (k, (s, a)) in (0..n / 4).flat_map(|k| saltos.map(|x| (k, x))) {
+            // En cada segunda vuelta sube hasta el armónico más agudo.
+            let a = if k % 2 == 1 && s == 16 { 5 } else { a };
+            let t = (desde + k * 4) * COMPAS + s * S;
+            if let Some(u) = v.last().copied() {
+                v.push((t - 1, u.1));
+            }
+            v.push((t, a as f32 / 5.0));
+        }
+        v
+    };
+    let puntos = [(4, 12), (32, 12), (52, 14u32)].into_iter().flat_map(|(d, n)| melodia(d, n.div_ceil(4) * 4)).filter(|x| x.0 < total).collect();
+    curva(&mut p, "Melodía del silbo", Destino::CanalParam(silbo, param_lama("vocal")), 15, 0, 66, puntos);
+    curva(&mut p, "El viento se abre", Destino::EfectoParam(7, 0, 1), 16, 0, 66, [(0, 0.40), (8, 0.62), (24, 0.85), (32, 0.60), (44, 0.95), (60, 0.95), (66, 0.35)].map(|x| (x.0 * COMPAS, x.1)).into());
+    curva(&mut p, "Canto largo", Destino::PistaVolumen(3), 18, 0, 66, [(0, 0.60), (31, 0.60), (32, 0.50), (40, 0.50), (52, 0.66), (66, 0.66)].map(|x| (x.0 * COMPAS, x.1)).into());
+    curva(&mut p, "Garganta grave", Destino::PistaVolumen(1), 17, 0, 66, [(0, 0.64), (8, 0.62), (16, 0.52), (40, 0.52), (60, 0.54), (62, 0.64), (66, 0.5)].map(|x| (x.0 * COMPAS, x.1)).into());
+    p.normalizar();
+    p
+}
+
+/// «Gato de lata»: house con voces de robot, compuesta para este programa. Todas las voces son de Leito Robot.
+pub fn lata() -> Proyecto {
+    let mut p = Proyecto::vacio();
+    p.nombre = "Gato de lata".into();
+    p.tempo = 122.0;
+    p.balanceo = 0.08;
+    p.patrones.clear();
+    let voces: [(&str, f32, f32, usize, &[(&str, f32)]); 4] = [
+        ("Robot", 1.22, 0.0, 1, &[("deslizar", 0.06), ("grosor", 0.3), ("aire", 0.6), ("brillo", 0.6), ("volumen", 0.7)]),
+        ("Robot grave", 0.62, 0.0, 2, &[("deslizar", 0.0), ("grosor", 0.2), ("cabeza", 0.3), ("brillo", 0.5), ("volumen", 0.7)]),
+        // Siempre la segunda palabra, «au», que se abre y se queda.
+        ("Coro de robots", 0.62, 0.0, 3, &[("palabra", 2.0), ("deslizar", 0.0), ("grosor", 0.8), ("velocidad", 0.2), ("volumen", 0.7)]),
+        ("Robot solista", 0.95, 0.0, 4, &[("deslizar", 0.3), ("grosor", 0.55), ("cabeza", 0.62), ("brillo", 0.62), ("aire", 0.4), ("volumen", 0.7)]),
+    ];
+    for (n, v, pan, t, ajustes) in voces {
+        let mut c = canal_propio(crate::vst::buscar::ficha_robot(), n, ajustes, color_de(p.canales.len()));
+        (c.volumen, c.paneo, c.pista) = (v, pan, t);
+        p.agregar_canal(c);
+    }
+    for (n, v, pan, t) in [
+        ("Bajo redondo", 0.95, 0.0, 5), ("Piano eléctrico", 0.60, -0.2, 6), ("Guitarra de nailon", 1.15, 0.35, 6), ("Colchón cálido", 0.50, 0.0, 7),
+        ("Bombo redondo", 0.90, 0.0, 8), ("Aplauso", 1.25, 0.0, 9), ("Charles cerrado", 1.20, 0.2, 10), ("Charles abierto", 0.95, 0.15, 10), ("Maraca", 1.0, -0.3, 10),
+        ("Platillo", 1.1, 0.0, 10), ("Subida de ruido", 0.48, 0.0, 11), ("Caja firme", 1.25, 0.0, 9),
+    ] {
+        let mut c = buscar(n).canal(color_de(p.canales.len()));
+        (c.volumen, c.paneo, c.pista) = (v, pan, t);
+        p.agregar_canal(c);
+    }
+    let [robot, grave, coro, solista, bajo, piano, guitarra, colch, bombo, aplauso, cerrado, abierto, maraca, plat, subida, caja] = std::array::from_fn(|i| i);
+
+    // Sol menor, dos compases por acorde: Sol m, Mi bemol, Do m y Re con séptima.
+    const RAICES: [u8; 8] = [43, 43, 39, 39, 36, 36, 38, 38];
+    const ACORDES: [[u8; 4]; 8] = [[58, 62, 65, 69], [58, 62, 65, 69], [58, 62, 65, 67], [58, 62, 65, 67], [58, 60, 63, 67], [58, 60, 63, 67], [57, 60, 62, 66], [57, 60, 62, 66]];
+    let por_compas = |f: &dyn Fn(u32, usize) -> Vec<Nota>| (0..8).flat_map(|i| f(i as u32 * 16, i)).collect::<Vec<_>>();
+    let acorde = |c: u32, i: usize, donde: &[(u32, u32)], fuerza: f32| ACORDES[i].iter().flat_map(|t| linea(&donde.iter().map(|d| (c + d.0, d.1, *t)).collect::<Vec<_>>(), fuerza)).collect::<Vec<_>>();
+    // Ocho sílabas por compás: cada vuelta dice la voz completa.
+    let tema = [
+        (0, 1, 67), (2, 1, 67), (3, 2, 70), (6, 1, 67), (8, 1, 65), (10, 1, 62), (11, 2, 65), (14, 2, 62), (16, 1, 67), (18, 1, 67), (19, 2, 74), (22, 1, 70), (24, 1, 72), (26, 1, 70), (27, 2, 67), (30, 2, 65),
+        (32, 1, 67), (34, 1, 67), (35, 2, 70), (38, 1, 67), (40, 1, 65), (42, 1, 63), (43, 2, 65), (46, 2, 58), (48, 1, 63), (50, 1, 63), (51, 2, 70), (54, 1, 67), (56, 1, 65), (58, 1, 67), (59, 2, 70), (62, 2, 72),
+        (64, 1, 72), (66, 1, 72), (67, 2, 75), (70, 1, 72), (72, 1, 70), (74, 1, 67), (75, 2, 70), (78, 2, 67), (80, 1, 72), (82, 1, 72), (83, 2, 79), (86, 1, 75), (88, 1, 74), (90, 1, 72), (91, 2, 70), (94, 2, 67),
+        (96, 1, 66), (98, 1, 66), (99, 2, 69), (102, 1, 72), (104, 1, 69), (106, 1, 66), (107, 2, 62), (110, 2, 66), (112, 2, 69), (114, 2, 72), (116, 2, 74), (118, 2, 72), (120, 2, 69), (122, 2, 66), (124, 2, 62), (126, 2, 66),
+    ];
+    let solo = [
+        (0, 3, 74), (3, 3, 70), (6, 2, 67), (8, 6, 70), (14, 1, 72), (15, 1, 74), (16, 2, 77), (18, 2, 74), (20, 2, 70), (22, 2, 74), (24, 7, 72),
+        (32, 3, 75), (35, 3, 74), (38, 2, 70), (40, 6, 67), (46, 1, 70), (47, 1, 72), (48, 1, 74), (49, 1, 72), (50, 1, 70), (51, 1, 67), (52, 1, 74), (53, 1, 72), (54, 1, 70), (55, 1, 67), (56, 8, 75),
+        (64, 3, 79), (67, 3, 75), (70, 2, 72), (72, 4, 75), (76, 2, 74), (78, 2, 72), (80, 1, 72), (81, 1, 75), (82, 1, 79), (83, 1, 75), (84, 1, 72), (85, 1, 75), (86, 1, 79), (87, 1, 82), (88, 7, 79),
+        (96, 3, 78), (99, 3, 74), (102, 2, 72), (104, 4, 69), (108, 2, 72), (110, 2, 74), (112, 2, 78), (114, 2, 81), (116, 2, 78), (118, 2, 74), (120, 8, 74),
+    ];
+
+    let nuevo = |p: &mut Proyecto, nombre: &str, compases: u32, partes: Vec<(usize, Vec<Nota>)>| {
+        let i = p.nuevo_patron();
+        (p.patrones[i].nombre, p.patrones[i].compases) = (nombre.into(), compases);
+        partes.into_iter().for_each(|(c, n)| p.patrones[i].notas[c].extend(n));
+        i
+    };
+    let canta = nuevo(&mut p, "Robot", 8, vec![(robot, linea(&tema, 0.92))]);
+    let abajo = nuevo(&mut p, "Robot grave", 8, vec![(grave, linea(&tema.map(|x| (x.0, x.1, x.2 - 12)), 0.85))]);
+    let coros = nuevo(&mut p, "Coro de robots", 8, vec![(coro, por_compas(&|c, i| if i % 2 == 0 { acorde(c, i, &[(0, 26)], 0.8) } else { vec![] }))]);
+    let solista_ = nuevo(&mut p, "Solo", 8, vec![(solista, linea(&solo, 0.95))]);
+    let funk = nuevo(&mut p, "Bajo funk", 8, vec![(bajo, por_compas(&|c, i| {
+        let r = RAICES[i];
+        let sube = if i % 2 == 1 { RAICES[(i + 1) % 8] + 11 } else { r + 10 };
+        linea(&[(c, 2, r), (c + 3, 1, r), (c + 4, 1, r + 12), (c + 6, 2, r), (c + 9, 1, r + 12), (c + 10, 2, r + 7), (c + 13, 1, r), (c + 14, 1, sube), (c + 15, 1, r + 12)], 0.92)
+    }))]);
+    let teclas = nuevo(&mut p, "Piano cortado", 8, vec![(piano, por_compas(&|c, i| acorde(c, i, &[(2, 1), (5, 1), (8, 2), (11, 1), (14, 1)], 0.72)))]);
+    let rasgueo = nuevo(&mut p, "Guitarra cortada", 8, vec![(guitarra, por_compas(&|c, i| {
+        [0, 3, 4, 7, 10, 11, 14, 15].iter().enumerate().flat_map(|(k, s)| linea(&[(c + s, 1, ACORDES[i][k % 2 + 1] + 12), (c + s, 1, ACORDES[i][k % 2 + 2] + 12)], 0.62)).collect()
+    }))]);
+    let colchon = nuevo(&mut p, "Colchón", 8, vec![(colch, por_compas(&|c, i| if i % 2 == 0 { acorde(c, i, &[(0, 32)], 0.6) } else { vec![] }))]);
+    let cuatro = nuevo(&mut p, "Bombo", 1, vec![(bombo, golpes("X...X...X...X...", 60, 1))]);
+    let palmas = nuevo(&mut p, "Palmas", 1, vec![(aplauso, golpes("....X.......X...", 60, 1))]);
+    let platos = nuevo(&mut p, "Platos", 1, vec![(cerrado, golpes("x.x.x.xxx.x.x.xx", 60, 1)), (abierto, golpes("..X...X...X...X.", 60, 1)), (maraca, golpes("xxXxxxXxxxXxxxXx", 60, 1))]);
+    let platillo = nuevo(&mut p, "Platillo", 1, vec![(plat, golpes("X...............", 60, 1))]);
+    let sube = nuevo(&mut p, "Subida", 4, vec![(subida, linea(&[(0, 64, 60)], 0.85))]);
+    let redoble = nuevo(&mut p, "Redoble", 2, vec![(caja, (0..32u32).filter(|i| if *i < 16 { i % 2 == 0 } else { *i < 30 }).map(|i| Nota { inicio: i * S, duracion: S, tono: 60, fuerza: 0.3 + 0.6 * i as f32 / 32.0 }).collect())]);
+
+    for (i, n) in [(1, "Robot"), (2, "Robot grave"), (3, "Coro"), (4, "Solo"), (5, "Bajo"), (6, "Teclas"), (7, "Colchón"), (8, "Bombo"), (9, "Palmas"), (10, "Platos"), (11, "Subidas"), (15, "Sala"), (16, "Eco")] {
+        p.mezcla[i].nombre = n.into();
+    }
+    p.mezcla[0].efectos[0] = efecto(E::Ecualizador, &[(0, 0.5), (1, 60.0), (2, -1.5), (3, 350.0), (6, 1.5), (7, 9000.0)]);
+    p.mezcla[0].efectos[1] = efecto(E::Compresor, &[(0, -12.0), (1, 1.8), (2, 25.0), (3, 140.0), (4, 2.0)]);
+    p.mezcla[0].efectos[2] = efecto(E::Limitador, &[(0, 0.5), (1, -0.6)]);
+    p.mezcla[1].efectos[0] = efecto(E::Compresor, &[(0, -20.0), (1, 3.0), (2, 5.0), (3, 90.0), (4, 3.0)]);
+    p.mezcla[1].efectos[1] = efecto(E::Ecualizador, &[(0, -4.0), (1, 160.0), (4, 2.0), (5, 2400.0)]);
+    p.mezcla[3].efectos[0] = efecto(E::Compresor, &[(0, -28.0), (1, 4.0), (2, 2.0), (3, 180.0), (5, 8.0)]);
+    p.mezcla[4].efectos[0] = efecto(E::Compresor, &[(0, -20.0), (1, 3.0), (2, 5.0), (3, 90.0), (4, 3.0)]);
+    p.mezcla[5].efectos[0] = efecto(E::Compresor, &[(0, -22.0), (1, 4.0), (2, 2.0), (3, 100.0), (4, 2.0), (5, 8.0)]);
+    p.mezcla[6].efectos[0] = efecto(E::Filtro, &[(1, 9000.0)]);
+    p.mezcla[6].efectos[1] = efecto(E::Compresor, &[(0, -28.0), (1, 4.0), (2, 2.0), (3, 160.0), (5, 8.0)]);
+    p.mezcla[7].efectos[0] = efecto(E::Compresor, &[(0, -30.0), (1, 5.0), (2, 2.0), (3, 200.0), (5, 8.0)]);
+    p.mezcla[10].volumen = 1.1;
+    p.mezcla[15].efectos[0] = efecto(E::Reverberacion, &[(0, 0.72), (2, 20.0), (3, 260.0), (4, 1.0)]);
+    p.mezcla[16].efectos[0] = efecto(E::Retardo, &[(0, 3.0), (1, 0.38), (2, 4200.0), (4, 1.0)]);
+    for (t, d, n) in [(1, 15, 0.08), (1, 16, 0.10), (3, 15, 0.3), (4, 15, 0.16), (4, 16, 0.24), (6, 15, 0.12), (7, 15, 0.2), (9, 15, 0.12), (11, 15, 0.3)] {
+        p.mezcla[t].envios.push(Envio { destino: d, nivel: n });
+    }
+
+    for (pista, c, n, pat) in [
+        (0, 4, 4, canta), (0, 8, 16, canta), (0, 32, 4, canta), (0, 40, 16, canta), (0, 60, 4, canta), (1, 16, 8, abajo), (1, 40, 16, abajo),
+        (2, 24, 8, coros), (2, 32, 8, coros), (2, 48, 16, coros), (3, 24, 8, solista_), (3, 48, 8, solista_),
+        (4, 8, 16, funk), (4, 24, 8, funk), (4, 40, 20, funk), (5, 0, 24, teclas), (5, 40, 20, teclas), (6, 16, 8, rasgueo), (6, 40, 16, rasgueo), (7, 24, 16, colchon), (7, 48, 16, colchon),
+        (8, 4, 27, cuatro), (8, 40, 20, cuatro), (9, 8, 23, palmas), (9, 40, 20, palmas), (10, 8, 24, platos), (10, 36, 24, platos),
+        (11, 8, 1, platillo), (11, 16, 1, platillo), (11, 24, 1, platillo), (11, 40, 1, platillo), (11, 48, 1, platillo), (11, 60, 1, platillo), (12, 4, 4, sube), (12, 36, 4, sube), (13, 38, 2, redoble),
+    ] {
+        p.clips.push(Clip { pista, inicio: c * COMPAS, duracion: n * COMPAS, desfase: 0, contenido: Contenido::Patron(pat) });
+    }
+    // El filtro que se abre poco a poco, como manda el house.
+    let i = p.automatizaciones.len();
+    let puntos = [(0, 0.38), (8, 0.92), (32, 0.92), (33, 0.45), (40, 0.95), (58, 0.95), (64, 0.35)].map(|x| (x.0 * COMPAS, x.1)).into();
+    p.automatizaciones.push(Automatizacion { nombre: "Las teclas se abren".into(), destino: Destino::EfectoParam(6, 0, 1), puntos });
+    p.clips.push(Clip { pista: 14, inicio: 0, duracion: 64 * COMPAS, desfase: 0, contenido: Contenido::Automatizacion(i) });
+    for (nombre, t, pista, puntos) in [("El robot baja la voz", 1, 15, vec![(0, 0.60), (31, 0.60), (32, 0.34), (36, 0.34), (40, 0.60), (64, 0.60)]), ("El coro se aleja", 3, 16, vec![(0, 0.56), (32, 0.56), (33, 0.36), (39, 0.36), (40, 0.54), (60, 0.54), (64, 0.3)])] {
+        let i = p.automatizaciones.len();
+        p.automatizaciones.push(Automatizacion { nombre: nombre.into(), destino: Destino::PistaVolumen(t), puntos: puntos.into_iter().map(|x| (x.0 * COMPAS, x.1)).collect() });
+        p.clips.push(Clip { pista, inicio: 0, duracion: 64 * COMPAS, desfase: 0, contenido: Contenido::Automatizacion(i) });
+    }
     p.normalizar();
     p
 }

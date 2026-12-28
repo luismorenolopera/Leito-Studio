@@ -7,10 +7,12 @@ bin="$HOME/.local/bin"
 if [ "$1" = "--quitar" ]; then
     rm -f "$bin/leito-studio" "$datos/applications/leito-studio.desktop" "$datos/mime/packages/leito-studio.xml" \
         "$datos/icons/hicolor/"*"/apps/leito-studio."*
+    rm -rf "$HOME/.local/lib/leito-studio"
     echo "Leito Studio se desinstaló. Tus proyectos siguen donde los guardaste."
 else
     install -Dm755 bin/leito-studio "$bin/leito-studio"
-    mkdir -p "$datos"
+    mkdir -p "$datos" "$HOME/.local/lib/leito-studio"
+    cp -r lib/leito-studio/plugins "$HOME/.local/lib/leito-studio/"
     cp -r share/icons share/mime "$datos/"
     mkdir -p "$datos/applications"
     sed "s|^Exec=leito-studio|Exec=\"$bin/leito-studio\"|" share/applications/leito-studio.desktop > "$datos/applications/leito-studio.desktop"

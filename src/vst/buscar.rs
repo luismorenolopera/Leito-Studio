@@ -47,6 +47,11 @@ impl Catalogo {
     /// Todos, por nombre.
     pub fn fichas(&self) -> Vec<Ficha> {
         let mut v: Vec<Ficha> = self.archivos.values().flat_map(|e| e.fichas.iter().cloned()).collect();
+        // Un AppImage cambia de carpeta cada vez que se abre: la que se guardó puede no existir ya.
+        for propio in [ficha_lama(), ficha_robot(), ficha_funk(), ficha_talker()].into_iter().filter(|f| Path::new(&f.ruta).exists()) {
+            v.retain(|f| f.clase != propio.clase);
+            v.push(propio);
+        }
         v.sort_by_key(|f| (f.nombre.to_lowercase(), f.formato == Formato::Vst2));
         v
     }
@@ -54,6 +59,50 @@ impl Catalogo {
     pub fn fallidos(&self) -> impl Iterator<Item = (&String, &String)> {
         self.archivos.iter().filter_map(|(r, e)| Some((r, e.error.as_ref()?)))
     }
+}
+
+/// La carpeta con los plugins que vienen con el programa: junto a él, o en `lib` si está instalado en Linux.
+pub fn carpeta_incluidos() -> Option<PathBuf> {
+    let aqui = std::env::current_exe().ok()?.canonicalize().ok()?.parent()?.to_path_buf();
+    // `canonicalize` agrega en Windows un prefijo que otros programas no entienden.
+    let aqui = PathBuf::from(aqui.to_string_lossy().trim_start_matches(r"\\?\"));
+    [aqui.join("plugins"), aqui.join("../lib/leito-studio/plugins")].into_iter().find(|c| c.is_dir())
+}
+
+/// Uno de los plugins que vienen con el programa.
+pub fn incluido(archivo: &std::ffi::OsStr) -> Option<PathBuf> {
+    Some(carpeta_incluidos()?.join(archivo)).filter(|r| r.exists())
+}
+
+pub const LAMA_CLASE: &str = "654C6C4574694C6F616D61566F7A3031";
+
+pub const ROBOT_CLASE: &str = "7469654C526F626F6F74566F7A303031";
+
+pub const FUNK_CLASE: &str = "7469654C466F6E756B37307356303031";
+
+pub const TALKER_CLASE: &str = "7469654C546F6C616B65724450303031";
+
+/// Los plugins que vienen con el programa se conocen de antemano, para que aparezcan sin tener que buscarlos.
+fn propia(nombre: &str, clase: &str) -> Ficha {
+    let archivo = format!("{nombre}.vst3");
+    let ruta = incluido(archivo.as_ref()).unwrap_or_else(|| archivo.into());
+    Ficha { nombre: nombre.into(), fabricante: "Leito Studio".into(), formato: Formato::Vst3, ruta: ruta.to_string_lossy().into(), clase: clase.into(), instrumento: true }
+}
+
+pub fn ficha_lama() -> Ficha {
+    propia("El Leito Lama", LAMA_CLASE)
+}
+
+pub fn ficha_robot() -> Ficha {
+    propia("Leito Robot", ROBOT_CLASE)
+}
+
+pub fn ficha_funk() -> Ficha {
+    propia("Leito Funk", FUNK_CLASE)
+}
+
+pub fn ficha_talker() -> Ficha {
+    propia("Leito Talker", TALKER_CLASE)
 }
 
 /// Rechaza lo que un programa de 64 bits no puede cargar, con la razón.

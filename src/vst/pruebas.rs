@@ -33,6 +33,20 @@ fn fichas() -> &'static [Ficha; 3] {
     })
 }
 
+/// Compila un plugin de los que vienen con el programa y devuelve dónde quedó.
+fn propio(paquete: &str, nombre: &str) -> PathBuf {
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert!(std::process::Command::new(env!("CARGO")).current_dir(raiz).args(["build", "--release", "-q", "-p", paquete]).status().unwrap().success());
+    let ruta = raiz.join("target/release").join(format!("{nombre}.vst3"));
+    let p = paquete.replace('-', "_");
+    let _ = std::fs::copy(raiz.join("target/release").join(if cfg!(windows) { format!("{p}.dll") } else { format!("lib{p}.so") }), &ruta);
+    ruta
+}
+
+fn lama() -> PathBuf {
+    propio("leito-lama", "El Leito Lama")
+}
+
 fn instrumentos() -> [&'static Ficha; 2] {
     [&fichas()[0], &fichas()[2]]
 }
@@ -467,9 +481,16 @@ fn los_instalados_funcionan() {
             let w = ventana::Ventana::abrir(v.clone(), &f.nombre, std::ptr::null_mut()).unwrap();
             let h = v.buzon.hwnd();
             let fin = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+            if vuelta == 1 && f.instrumento {
+                // La segunda vez va con una nota puesta: hay ventanas que se mueven al sonar.
+                v.procesar(&mut [[0.0; 2]; BLOQUE], &[Evento { espera: 0, tono: 57, fuerza: 1.0, enciende: true }], &[], &Transporte { tempo: 120.0, ..Default::default() });
+            }
             while std::time::Instant::now() < fin {
                 pantalla::bombear();
                 assert!(!w.cerrada());
+                if vuelta == 1 {
+                    andar(&v);
+                }
                 v.atender();
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
@@ -514,5 +535,189 @@ fn niebla_suena_bien_medida() {
         std::thread::scope(|s| (0..4).for_each(|h| drop(s.spawn(move || (h..n).step_by(4).for_each(uno)))));
     }
     let (calma, fin) = (nivel(&a, 28, 4), nivel(&a, 32, 8));
+    assert!((-16.0..-9.0).contains(&fin) && fin > calma + 2.0, "calma {calma}, final {fin}");
+}
+
+#[test]
+fn estepa_suena_bien_medida() {
+    let ruta = lama();
+    let f = buscar::examinar(&ruta).unwrap().remove(0);
+    assert_eq!((f.nombre.as_str(), f.clase.as_str(), f.instrumento), ("El Leito Lama", buscar::LAMA_CLASE, true));
+    let mut p = crate::demo::estepa();
+    // Con el recién compilado, no con otro que esté instalado.
+    p.canales.iter_mut().filter_map(|c| c.plugin.as_mut()).for_each(|d| d.ficha = f.clone());
+    // Los ajustes de cada voz llegan al plugin, y las automatizaciones apuntan a parámetros que existen.
+    let voz = Plugin::crear(&f, &p.canales[0].plugin.as_ref().unwrap().estado.0, FS as f32, false).unwrap();
+    let garganta = voz.params().iter().find(|x| x.nombre == "Garganta").unwrap().id;
+    assert!((voz.valor(garganta) - 0.7).abs() < 1e-3);
+    for a in &p.automatizaciones {
+        if let Destino::CanalParam(c, k) = a.destino {
+            assert!(p.canales[c].plugin.is_some() && voz.params().iter().any(|x| x.id as usize == k), "{}", a.nombre);
+        }
+    }
+    let compas = (FS as f32 * 240.0 / p.tempo) as usize;
+    let nivel = |a: &[[f32; 2]], c: usize, n: usize| {
+        let x = &a[c * compas..(c + n) * compas];
+        20.0 * (x.iter().flatten().map(|v| v * v).sum::<f32>() / (x.len() * 2) as f32).sqrt().max(1e-9).log10()
+    };
+    const PARTES: [(&str, usize, usize); 8] = [("intro", 0, 4), ("silbo", 4, 4), ("galope", 8, 8), ("baile", 16, 8), ("canto", 24, 8), ("calma", 32, 8), ("final", 44, 16), ("adiós", 60, 4)];
+    let a = render(&p);
+    println!("{:.0} s, pico {:.3}: {}", a.len() as f32 / FS as f32, pico(&a), PARTES.map(|(n, c, l)| format!("{n} {:.1}", nivel(&a, c, l))).join(", "));
+    if let Some(d) = std::env::var_os("LEITO_WAV") {
+        crate::exportar::escribir_wav(Path::new(&d), &a).unwrap();
+    }
+    if std::env::var_os("LEITO_BALANCE").is_some() {
+        let uno = |i: usize| {
+            let mut q = p.clone();
+            q.mezcla[0].efectos.fill(None);
+            q.canales[i].solo = true;
+            q.canales.iter_mut().enumerate().filter(|(k, _)| *k != i).for_each(|(_, c)| c.plugin = None);
+            let a = render(&q);
+            println!("{:24}{}", p.canales[i].nombre, PARTES.map(|(_, c, l)| format!("{:7.1}", nivel(&a, c, l).max(-99.0))).concat());
+        };
+        let (uno, n) = (&uno, p.canales.len());
+        std::thread::scope(|s| (0..4).for_each(|h| drop(s.spawn(move || (h..n).step_by(4).for_each(uno)))));
+    }
+    assert!(pico(&a) <= 1.0);
+    let (calma, fin) = (nivel(&a, 32, 8), nivel(&a, 44, 16));
+    assert!((-16.0..-9.0).contains(&fin) && fin > calma + 2.0, "calma {calma}, final {fin}");
+}
+
+/// Con clics sobre la ventana del plugin.
+#[cfg(windows)]
+#[test]
+fn el_lama_canta_al_arrastrar_en_su_tabla() {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    buscar::iniciar_ole();
+    let f = buscar::examinar(&lama()).unwrap().remove(0);
+    let v = Plugin::crear(&f, &[], FS as f32, false).unwrap();
+    let w = ventana::Ventana::abrir(v.clone(), &f.nombre, std::ptr::null_mut()).unwrap();
+    let suena = |ms: u64| {
+        let mut m = 0f32;
+        for _ in 0..ms / 10 {
+            // Windows avisa que el ratón salió, porque el de verdad está en otra parte: ese aviso se descarta.
+            unsafe {
+                let mut aviso = std::mem::zeroed();
+                while PeekMessageW(&mut aviso, std::ptr::null_mut(), 0x2a3, 0x2a3, PM_REMOVE) != 0 {}
+            }
+            pantalla::bombear();
+            let mut b = [[0.0; 2]; BLOQUE];
+            v.procesar(&mut b, &[], &[], &Transporte { tempo: 120.0, ..Default::default() });
+            v.atender();
+            m = m.max(pico(&b));
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        m
+    };
+    assert_eq!(suena(400), 0.0);
+    // La ventana más adentro es la que dibuja el plugin.
+    let mut h = v.buzon.hwnd();
+    while let c = unsafe { GetWindow(h, GW_CHILD) }
+        && !c.is_null()
+    {
+        h = c;
+    }
+    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    unsafe { GetClientRect(h, &mut r) };
+    let escala = r.right as f32 / 420.0;
+    let en = |m: u32, boton: usize, x: f32, y: f32| unsafe { SendMessageW(h, m, boton, (((y * escala) as isize) << 16) | (x * escala) as isize) };
+    let clic = |m: u32, x: f32, y: f32| {
+        en(WM_MOUSEMOVE, 0, x, y);
+        suena(60);
+        en(m, (m == WM_LBUTTONDOWN) as usize, x, y);
+    };
+    let que_pase_el_eco = || {
+        suena(100);
+        (0..FS as usize * 4 / BLOQUE).for_each(|_| assert!(v.procesar(&mut [[0.0; 2]; BLOQUE], &[], &[], &Transporte { tempo: 120.0, ..Default::default() })));
+    };
+    let vocal = v.params()[0].id;
+    clic(WM_LBUTTONDOWN, 200.0, 520.0);
+    assert!(suena(500) > 0.05, "no cantó");
+    let abajo = v.valor(vocal);
+    en(WM_MOUSEMOVE, 1, 260.0, 460.0);
+    suena(200);
+    let arriba = v.valor(vocal);
+    assert!(abajo < 0.3 && arriba > 0.75, "la vocal no siguió al ratón: {abajo} {arriba}");
+    clic(WM_LBUTTONUP, 260.0, 460.0);
+    que_pase_el_eco();
+    assert!(suena(100) < 0.02, "siguió cantando");
+    // Si la cierran con el dedo puesto, se calla.
+    clic(WM_LBUTTONDOWN, 200.0, 500.0);
+    assert!(suena(300) > 0.05);
+    drop(w);
+    que_pase_el_eco();
+    assert!(suena(100) < 0.02, "siguió cantando sin ventana");
+}
+
+/// Con la voz guardada en su estado, como al abrir un proyecto.
+#[test]
+fn el_robot_canta_con_una_grabacion_y_la_recuerda() {
+    let f = buscar::examinar(&propio("leito-robot", "Leito Robot")).unwrap().remove(0);
+    assert_eq!((f.nombre.as_str(), f.clase.as_str(), f.instrumento), ("Leito Robot", buscar::ROBOT_CLASE, true));
+    // Dos zumbidos de 0,3 s separados por silencio.
+    let ruta = std::env::temp_dir().join("leito-voz-de-prueba.wav");
+    let onda: Vec<[f32; 2]> = (0..48_000).map(|i| i as f32 / 48_000.0).map(|t| [if (t % 0.5) < 0.3 { ((t * 150.0).fract() - 0.5) * 0.8 } else { 0.0 }; 2]).collect();
+    crate::exportar::escribir_wav(&ruta, &onda).unwrap();
+    let estado = |ruta: &str| {
+        let campo = serde_json::to_string(&serde_json::json!([ruta, 0.5])).unwrap();
+        let t = serde_json::json!({ "version": "1.0.0", "params": {}, "fields": { "voz": campo } }).to_string();
+        [&(t.len() as u32).to_le_bytes()[..], t.as_bytes()].concat()
+    };
+    let canta = |v: &Plugin| {
+        let inicio = [Evento { espera: 0, tono: 57, fuerza: 1.0, enciende: true }];
+        let mut a = vec![];
+        for i in 0..120 {
+            let mut b = [[0.0; 2]; BLOQUE];
+            v.procesar(&mut b, if i == 0 { &inicio } else { &[] }, &[], &Transporte { tempo: 120.0, ..Default::default() });
+            a.extend(b);
+        }
+        a
+    };
+    let de_fabrica = canta(&Plugin::crear(&f, &[], FS as f32, false).unwrap());
+    let v = Plugin::crear(&f, &estado(&ruta.to_string_lossy()), FS as f32, false).unwrap();
+    let grabada = canta(&v);
+    assert!(pico(&de_fabrica) > 0.1 && pico(&grabada) > 0.1);
+    assert!(de_fabrica.iter().zip(&grabada).any(|(a, b)| (a[0] - b[0]).abs() > 0.05), "sonó la de fábrica");
+    // Al guardar y volver a abrir suena igual.
+    assert_eq!(canta(&Plugin::crear(&f, &v.estado(), FS as f32, false).unwrap()), grabada);
+    // Si borraron la grabación sigue sonando, y el proyecto no olvida cuál era.
+    let v = Plugin::crear(&f, &estado("no/existe.wav"), FS as f32, false).unwrap();
+    assert!(pico(&canta(&v)) > 0.1 && String::from_utf8_lossy(&v.estado()).contains("no/existe.wav"));
+}
+
+#[test]
+fn lata_suena_bien_medida() {
+    let f = buscar::examinar(&propio("leito-robot", "Leito Robot")).unwrap().remove(0);
+    let mut p = crate::demo::lata();
+    p.canales.iter_mut().filter_map(|c| c.plugin.as_mut()).for_each(|d| d.ficha = f.clone());
+    // Los ajustes llegan al plugin, también los que van por pasos.
+    let coro = Plugin::crear(&f, &p.canales[2].plugin.as_ref().unwrap().estado.0, FS as f32, false).unwrap();
+    let palabra = coro.params().iter().find(|x| x.nombre == "Palabra").unwrap().id;
+    assert!((coro.valor(palabra) - 2.0 / 64.0).abs() < 1e-3, "{}", coro.valor(palabra));
+    let compas = (FS as f32 * 240.0 / p.tempo) as usize;
+    let nivel = |a: &[[f32; 2]], c: usize, n: usize| {
+        let x = &a[c * compas..(c + n) * compas];
+        20.0 * (x.iter().flatten().map(|v| v * v).sum::<f32>() / (x.len() * 2) as f32).sqrt().max(1e-9).log10()
+    };
+    const PARTES: [(&str, usize, usize); 8] = [("teclas", 0, 4), ("entra", 4, 4), ("tema", 8, 8), ("lleno", 16, 8), ("solo", 24, 7), ("calma", 32, 6), ("final", 40, 16), ("adiós", 60, 4)];
+    let a = render(&p);
+    println!("{:.0} s, pico {:.3}: {}", a.len() as f32 / FS as f32, pico(&a), PARTES.map(|(n, c, l)| format!("{n} {:.1}", nivel(&a, c, l))).join(", "));
+    if let Some(d) = std::env::var_os("LEITO_WAV") {
+        crate::exportar::escribir_wav(Path::new(&d), &a).unwrap();
+    }
+    if std::env::var_os("LEITO_BALANCE").is_some() {
+        let uno = |i: usize| {
+            let mut q = p.clone();
+            q.mezcla[0].efectos.fill(None);
+            q.canales[i].solo = true;
+            let a = render(&q);
+            println!("{:20}{}", p.canales[i].nombre, PARTES.map(|(_, c, l)| format!("{:7.1}", nivel(&a, c, l).max(-99.0))).concat());
+        };
+        let (uno, n) = (&uno, p.canales.len());
+        std::thread::scope(|s| (0..4).for_each(|h| drop(s.spawn(move || (h..n).step_by(4).for_each(uno)))));
+    }
+    assert!(pico(&a) <= 1.0);
+    let (calma, fin) = (nivel(&a, 32, 6), nivel(&a, 40, 16));
     assert!((-16.0..-9.0).contains(&fin) && fin > calma + 2.0, "calma {calma}, final {fin}");
 }

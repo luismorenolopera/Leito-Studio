@@ -27,7 +27,7 @@ Con [Rust](https://rustup.rs) instalado: `cargo build --release`. En Linux insta
 Para armar los paquetes de Linux: `bash empaquetar/linux.sh`.
 
 Abre con la canción de ejemplo *Río de madrugada*: Espacio para oírla.
-En **Archivo → Ejemplos** hay más: *Neón en la Oriental* (house), *Páramo a 174* (drum and bass), *Despacio se suelta* (pop, con letra para cantar), *Marea magenta* (synthwave de tráiler) y *Niebla en el embalse* (cumbia lenta). La última usa el sinte gratuito Surge XT: si no está instalado, solo suena su percusión.
+En **Archivo → Ejemplos** hay más: *Neón en la Oriental* (house), *Páramo a 174* (drum and bass), *Despacio se suelta* (pop, con letra para cantar), *Marea magenta* (synthwave de tráiler), *Niebla en el embalse* (cumbia lenta) y *Estepa de neón* (tecno con canto de garganta de El Leito Lama), *Gato de lata* (house con voces de Leito Robot). *Niebla* usa el sinte gratuito Surge XT: si no está instalado, solo suena su percusión.
 
 ## Hacer una canción
 
@@ -42,6 +42,8 @@ En **Archivo → Ejemplos** hay más: *Neón en la Oriental* (house), *Páramo a
 
 - 6 instrumentos: sintetizador, campana FM, cuerda pulsada, órgano, percusión y muestras WAV. 38 sonidos listos.
 - Plugins VST2 y VST3 de 64 bits, como instrumentos y como efectos.
+- **El Leito Lama**, un plugin propio: un gato que canta, con vocales, sílabas y canto de garganta.
+- **Leito Robot**, otro plugin propio: le cargas una grabación de tu voz y la canta con sonido de máquina, una palabra por nota.
 - 12 efectos: 17 pistas de mezcla con 6 efectos cada una, envíos, grupos y compresión lateral.
 - Automatización: clic derecho sobre una perilla y dibuja la curva.
 - Grabación de notas con el teclado del computador o un teclado MIDI.
@@ -60,6 +62,31 @@ En Linux hacen falta las versiones para Linux de los plugins, y sus ventanas nec
 
 Los ajustes de cada plugin se guardan dentro del proyecto. Si falta uno, el proyecto abre igual y conserva sus ajustes.
 Cada archivo se examina en un proceso aparte, así que uno dañado no tumba la búsqueda. Una vez cargado sí corre dentro del programa: si se cae, se cierra todo. Guarda seguido.
+
+## El Leito Lama
+
+Viene con el programa: está en la pestaña **Plugins**, en **Instrumentos**. Pulsa **+** y luego **Abrir ventana**.
+
+- **La tabla:** arrastra para que cante. De lado cambia la nota y de arriba abajo la vocal.
+- **Garganta:** baja una octava y deja silbando un armónico, que se escoge con la vocal. Con **Sílabas** en cero, la melodía del silbo se dibuja automatizando **Vocal**.
+- **Sílabas:** cuánto cambia de vocal en cada nota. **Deslizar:** cuánto tarda en llegar a la siguiente. **Cabeza:** de voz honda a voz aguda.
+- Doble clic en una perilla la devuelve a su valor.
+
+Es un VST3 de una sola voz, así que también sirve en otros programas: copia `El Leito Lama.vst3` a tu carpeta de plugins.
+
+## Leito Robot
+
+También viene con el programa, en **Plugins → Instrumentos**. Suena sin cargar nada, con una voz inventada; para usar la tuya:
+
+1. Graba tu voz con **Audio → Grabar** (F8), o con cualquier programa que guarde WAV. Dila normal, sin cantar y con las palabras separadas.
+2. En la ventana de Leito Robot pulsa **Cargar voz…**. La parte en palabras; si junta dos o corta una, usa **+ Trozos** y **− Trozos**. Toca un trozo para oírlo.
+3. Escribe notas en el piano. Cada nota dice la palabra siguiente en ese tono, y un acorde la dice en coro. Al volver a empezar la canción se vuelve a la primera.
+
+- **Palabra:** en *Siguiente* avanza sola; con un número dice siempre esa. Se puede automatizar.
+- **Velocidad:** qué tan rápido habla. **Cabeza:** de voz grande a voz pequeña. **Deslizar:** cuánto tarda en llegar a la nota.
+- **Grosor:** desafina varias voces entre sí. **Aire:** cuánto se oyen la «s» y la «t». **Brillo:** más agudos.
+
+El proyecto guarda dónde está la grabación, no una copia: no la muevas ni la borres. Lee WAV de hasta un minuto. El ejemplo *Gato de lata* está hecho con este plugin.
 
 ## Grabar audio
 

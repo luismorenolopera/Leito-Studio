@@ -9,7 +9,9 @@ def cargo(*args):
 
 destino = sys.argv[2] if len(sys.argv) > 2 else "x86_64-unknown-linux-gnu"
 usados = set()
-for linea in cargo("tree", "-p", "leito-studio", "-e", "normal", "--target", destino, "--prefix", "none", "-f", "{p}").splitlines():
+for linea in cargo("tree", "-p", "leito-studio", "-p", "leito-lama", "-p", "leito-robot", "-e", "normal", "--target", destino, "--prefix", "none", "-f", "{p}").splitlines():
+    if not linea.strip():
+        continue
     nombre, version = linea.split()[:2]
     usados.add((nombre, version.lstrip("v")))
 partes, sin_texto = [], []

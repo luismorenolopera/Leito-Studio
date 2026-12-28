@@ -26,7 +26,7 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "escritorio"; Description: "{cm:CreateDesktopIcon}"
 
 [Files]
-Source: "{#Programa}\*"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Programa}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{autoprograms}\Leito Studio"; Filename: "{app}\Leito Studio.exe"
