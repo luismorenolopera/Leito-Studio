@@ -90,6 +90,17 @@ impl Estado {
         self.pedal.as_ref().map_or(0, |p| p.enviados.load(Relaxed))
     }
 
+    pub fn equipo_entrada(&self) -> Option<(String, usize)> {
+        self.entrada().map(|e| (e.equipo.clone(), e.canales()))
+    }
+
+    /// Con la ventana cerrada no hay razón para tener abierto un micrófono, salvo que haya cables puestos en ella.
+    fn cerrar_entrada(&mut self) {
+        if self.curso.is_none() && self.guardar && self.ajustes.entrada.as_deref() != Some(grabacion::PIPEWIRE) {
+            self.entrada = None;
+        }
+    }
+
     fn entrada(&self) -> Option<&Entrada> {
         self.entrada.as_ref()?.as_ref().ok()
     }
@@ -155,12 +166,30 @@ impl App {
     fn abrir_entrada(&mut self) {
         let e = Entrada::abrir(self.grab.ajustes.entrada.as_deref());
         if let Ok(e) = &e {
-            let f = grabacion::fuentes(&e.equipo, e.canales());
+            let f = grabacion::fuentes(e.seis, e.canales());
             if !f.iter().any(|f| Some(f.0) == self.grab.ajustes.fuente) {
                 self.grab.ajustes.fuente = f.first().map(|f| f.0);
             }
         }
         self.grab.entrada = Some(e);
+    }
+
+    /// Pone el mismo equipo de salida y de entrada.
+    pub(super) fn poner_equipos(&mut self, id: &str) -> Result<(), String> {
+        if self.grab.curso.is_some() {
+            return Err("Termina primero la grabación".into());
+        }
+        if self.grab.salida() != Some(id) || self.audio.is_err() {
+            self.cambiar_salida(Some(id.into()));
+        }
+        self.grab.ajustes.entrada = Some(id.into());
+        self.grab.ajustes.fuente = Some(CON_EFECTOS);
+        self.abrir_entrada();
+        self.guardar_ajustes();
+        match (&self.audio, &self.grab.entrada) {
+            (Err(e), _) | (_, Some(Err(e))) => Err(e.clone()),
+            _ => Ok(()),
+        }
     }
 
     /// Cambia la tarjeta de sonido por la que se oye el programa.
@@ -201,6 +230,10 @@ impl App {
         if self.grab.entrada.is_none() {
             self.buscar_equipos();
             self.abrir_entrada();
+            if self.grab.entrada().is_some() && self.grab.ajustes.entrada.as_deref() == Some(grabacion::PIPEWIRE) {
+                // PipeWire tarda en poner los cables: grabar ya tomaría lo que no es.
+                return self.avisar("Entrada abierta. Espera un momento y vuelve a pulsar F8.", false);
+            }
         }
         let Some(e) = self.grab.entrada() else {
             self.grab.abierta = true;
@@ -229,7 +262,7 @@ impl App {
 
     /// La pedalera en modo Normal: seis canales de entrada.
     fn puede_seca(&self) -> bool {
-        self.grab.entrada().is_some_and(|e| pedalera::es_gp150(&e.equipo) && e.canales() >= 6)
+        self.grab.entrada().is_some_and(|e| e.seis)
     }
 
     /// Por qué no se puede reamplificar el canal elegido, si no se puede.
@@ -394,9 +427,8 @@ impl App {
                 if self.grab.entrada.is_none() {
                     self.abrir_entrada();
                 }
-            } else if self.grab.curso.is_none() && self.robot.is_none() {
-                // Con la ventana cerrada no hay razón para tener abierto un micrófono.
-                self.grab.entrada = None;
+            } else {
+                self.grab.cerrar_entrada();
             }
         }
     }
@@ -414,9 +446,7 @@ impl App {
         });
         if !abierta {
             self.grab.abierta = false;
-            if self.grab.curso.is_none() && self.robot.is_none() {
-                self.grab.entrada = None;
-            }
+            self.grab.cerrar_entrada();
         }
     }
 
@@ -456,7 +486,7 @@ impl App {
             nota(ui, "Elige una entrada para grabar guitarra, voz o cualquier instrumento.");
             return;
         };
-        let fuentes = grabacion::fuentes(&e.equipo, e.canales());
+        let fuentes = grabacion::fuentes(e.seis, e.canales());
         let picos: Vec<f32> = (0..e.canales()).map(|c| e.pico(c)).collect();
         self.grab.niveles.resize(picos.len(), 0.0);
         let baja = 0.02f32.powf(ui.input(|i| i.unstable_dt).min(0.3));

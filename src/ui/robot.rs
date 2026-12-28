@@ -242,6 +242,11 @@ impl Robot {
             pasos.extend(pasos_plugins());
         }
         pasos.extend(pasos_audio());
+        pasos.extend(pasos_conexiones());
+        if std::env::var_os("LEITO_PIPEWIRE").is_some() {
+            // Los demás pasos ya se prueban aparte.
+            pasos = pasos_pipewire().into();
+        }
         if std::env::var_os("LEITO_BUCLE").is_some() {
             pasos.extend(pasos_bucle());
         }
@@ -335,6 +340,89 @@ fn pasos_plugins() -> Vec<Paso> {
         Espera(10),
     ]);
     v
+}
+
+/// La pestaña Conexiones, con un mapa simulado.
+fn pasos_conexiones() -> Vec<Paso> {
+    use Paso::*;
+    use PointerButton::{Primary as Izq, Secondary as Der};
+    const NO: Modifiers = Modifiers::NONE;
+    fn punto(a: &App, clave: &str) -> Pos2 {
+        let m = a.con.mapa();
+        let id = &m.nodos.iter().flat_map(|n| &n.puertos).find(|p| p.clave == clave).unwrap().id;
+        a.con.puntos[id]
+    }
+    fn unidos(a: &App, x: &str, y: &str) -> bool {
+        let m = a.con.mapa();
+        m.enlaces.iter().any(|e| m.puerto(&e.de).unwrap().1.clave == x && m.puerto(&e.a).unwrap().1.clave == y)
+    }
+    vec![
+        Hacer(|a| {
+            a.reemplazar(Proyecto::vacio(), None);
+            a.grab.abierta = false;
+        }),
+        Tecla(Key::F10, NO),
+        Espera(8),
+        Comprobar("sin mapa del sistema muestra lo propio", |a| a.arriba == Arriba::Conexiones && a.con.mapa().nodos.iter().any(|n| n.nombre.contains("salida"))),
+        Foto("16-conexiones-propias"),
+        Hacer(|a| a.con.simular()),
+        Segundos(1.5),
+        Foto("17-conexiones"),
+        Arrastrar(|a| (punto(a, "gp-entrega|AUX2"), punto(a, "leito|entra|0")), Izq, NO),
+        Segundos(0.3),
+        Comprobar("arrastrar une dos puertos", |a| unidos(a, "gp-entrega|AUX2", "leito|entra|0")),
+        Arrastrar(|a| (punto(a, "leito|entra|1"), punto(a, "gp-entrega|AUX3")), Izq, NO),
+        Segundos(0.3),
+        Comprobar("también al revés", |a| unidos(a, "gp-entrega|AUX3", "leito|entra|1")),
+        Arrastrar(|a| (punto(a, "gp-midi|GP-150 MIDI 1"), punto(a, "audifonos|Derecha")), Izq, NO),
+        Segundos(0.3),
+        Comprobar("MIDI con audio no se une, y lo explica", |a| a.con.mapa().enlaces.len() == 7 && a.aviso.as_ref().is_some_and(|x| x.1)),
+        // El medio de un cable es el medio de sus puntas.
+        Arrastrar(|a| { let m = punto(a, "gp-entrega|AUX2").lerp(punto(a, "leito|entra|0"), 0.5); (m, m) }, Der, NO),
+        Segundos(0.3),
+        Comprobar("clic derecho quita un cable", |a| !unidos(a, "gp-entrega|AUX2", "leito|entra|0") && a.con.mapa().enlaces.len() == 6),
+        Arrastrar(|a| { let m = punto(a, "gp-entrega|AUX3").lerp(punto(a, "leito|entra|1"), 0.5); (m, m) }, Izq, NO),
+        Tecla(Key::Delete, NO),
+        Segundos(0.3),
+        Comprobar("clic y Supr también", |a| a.con.mapa().enlaces.len() == 5),
+        Arrastrar(|a| (a.zonas["cablear"].center(), a.zonas["cablear"].center()), Izq, NO),
+        Segundos(1.0),
+        Comprobar("cablea la GP-150 entera y suelta los audífonos", |a| {
+            unidos(a, "leito|sale|3", "gp-recibe|AUX3") && unidos(a, "gp-entrega|AUX5", "leito|entra|5") && !unidos(a, "leito|sale|0", "audifonos|Izquierda") && unidos(a, "navegador|Izquierda", "audifonos|Izquierda")
+        }),
+        Foto("18-gp150-cableada"),
+        Arrastrar(|a| { let q = punto(a, "gp-recibe|AUX0") + vec2(80.0, -20.0); (q, q + vec2(40.0, 150.0)) }, Izq, NO),
+        Comprobar("las cajas se mueven y sus cables las siguen", |a| punto(a, "gp-recibe|AUX0").y > punto(a, "audifonos|Izquierda").y + 180.0),
+        Comprobar("y queda en el proyecto", |a| a.proy.conexiones.len() == 10 && a.sin_guardar()),
+        Tecla(Key::F5, NO),
+        Hacer(|a| a.reemplazar(Proyecto::vacio(), None)),
+        Espera(5),
+    ]
+}
+
+/// Con `LEITO_PIPEWIRE=1`, en un Linux con PipeWire y una GP-150 de verdad o simulada: la cablea.
+fn pasos_pipewire() -> Vec<Paso> {
+    use Paso::*;
+    use PointerButton::Primary as Izq;
+    vec![
+        Hacer(|a| {
+            a.con.usar_sistema();
+            a.arriba = Arriba::Conexiones;
+        }),
+        Segundos(2.5),
+        Foto("19-pipewire"),
+        Comprobar("lee el mapa de PipeWire", |a| a.con.mapa().falta.is_none() && a.con.mapa().para_gp150().is_ok()),
+        Arrastrar(|a| (a.zonas["cablear"].center(), a.zonas["cablear"].center()), Izq, Modifiers::NONE),
+        Segundos(7.0),
+        Foto("20-pipewire-cableada"),
+        Comprobar("Leito queda unido solo a la GP-150, con sus diez cables", |a| {
+            let (mut hay, mut quiere) = (a.con.mapa().propias(), a.proy.conexiones.clone());
+            hay.sort();
+            quiere.sort();
+            println!("      {} cables; aviso: {:?}", hay.len(), a.aviso.as_ref().map(|x| &x.0));
+            hay == quiere && hay.len() == 10
+        }),
+    ]
 }
 
 /// Con `LEITO_BUCLE=1`, y la entrada predeterminada recibiendo lo que sale: graba un golpe y mide si queda a tiempo.

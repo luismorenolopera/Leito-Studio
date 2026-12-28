@@ -47,6 +47,7 @@ En **Archivo → Ejemplos** hay más: *Neón en la Oriental* (house), *Páramo a
 - Grabación de notas con el teclado del computador o un teclado MIDI.
 - Grabación de guitarra, voz o cualquier entrada de audio, alineada con la canción.
 - Compatible con la pedalera Valeton GP-150: graba con efectos y en seco a la vez, reamplifica y le cambia los patches.
+- Mapa de conexiones: en Linux une equipos y programas arrastrando cables, como en qpwgraph.
 - Importar y exportar MIDI. Los proyectos se guardan en archivos `.guacha`.
 
 ## Plugins VST
@@ -72,7 +73,15 @@ Conéctala por USB antes de abrir **Audio**, con **GLOBAL → USB Settings → U
 - **Reamplificar:** elige el canal con la guitarra seca, pon otro patch y pulsa *Pasar por la pedalera*.
 - **Patches y efectos:** el panel cambia de patch, prende y apaga módulos y mueve volumen y expresión. También puede seguir el tempo de la canción y cambiar de patch en los compases que digas.
 
+En Linux con PipeWire, **Conexiones → Cablear la GP-150** la conecta entera sin quitársela a los demás programas.
+
 Está hecho con el manual del firmware 1.0.5 y probado con una pedalera simulada, todavía no con una de verdad. Los pedales de la GP-150 no controlan el programa: su manual no indica que mande MIDI al computador.
+
+## Conexiones
+
+La pestaña **Conexiones** (F10) muestra qué suena por dónde. En Linux es el mapa completo de PipeWire y MIDI: arrastra de un puerto a otro para unirlos, y quita un cable con clic derecho. **Guardar en el proyecto** recuerda las conexiones de audio de Leito Studio y las rehace al abrirlo. Usa `pw-dump` y `pw-link`, que vienen con PipeWire (en Debian y Ubuntu, el paquete `pipewire-bin`); para cablear la GP-150 también hace falta `pipewire-alsa`.
+
+En Windows solo muestra las conexiones de Leito Studio, porque el sistema no permite unir unos programas con otros.
 
 ## Atajos
 
@@ -81,6 +90,7 @@ Está hecho con el manual del firmware 1.0.5 y probado con una pedalera simulada
 | Espacio | Tocar o parar |
 | F5, F7 | Arreglo, piano |
 | F6, F9 | Canales, mezclador |
+| F10 | Conexiones |
 | F8 | Grabar la entrada de audio, o terminar |
 | Z a M, Q a P | Tocar notas (RePág y AvPág cambian la octava) |
 | Clic, clic derecho | Poner, borrar |

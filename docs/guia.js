@@ -215,6 +215,7 @@ const ATAJOS = [
   ['F7', 'Ver el piano'],
   ['F6', 'Ver los canales'],
   ['F9', 'Ver el mezclador'],
+  ['F10', 'Ver las conexiones'],
   ['F8', 'Grabar la entrada de audio, o terminar'],
   ['Z a M, Q a P', 'Tocar notas con el teclado'],
   ['RePág, AvPág', 'Cambiar la octava'],

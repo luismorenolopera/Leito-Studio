@@ -327,6 +327,9 @@ pub struct Proyecto {
     /// Cambios de patch de la pedalera: (compás desde 0, patch).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cambios_patch: Vec<(u32, u16)>,
+    /// Conexiones de audio con otros equipos, en Linux: (sale de, entra en).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conexiones: Vec<(String, String)>,
     pub bucle: Option<(u32, u32)>,
 }
 
@@ -360,6 +363,7 @@ impl Proyecto {
             automatizaciones: vec![],
             mezcla: vec![],
             cambios_patch: vec![],
+            conexiones: vec![],
             bucle: None,
         };
         p.normalizar();

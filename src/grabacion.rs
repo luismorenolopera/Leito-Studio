@@ -70,6 +70,8 @@ pub struct Entrada {
     /// Solo en la simulada: para que su hilo termine.
     _vive: Arc<()>,
     pub equipo: String,
+    /// Tiene los seis canales de la pedalera, directo o a través de PipeWire.
+    pub seis: bool,
     r: Arc<Receptor>,
 }
 
@@ -115,11 +117,14 @@ pub fn buscar(entrada: bool, id: Option<&str>) -> Result<cpal::Device, String> {
     }
 }
 
+/// El equipo de PipeWire en ALSA. Abierto por ahí, el programa aparece en el mapa con los canales que pida.
+pub const PIPEWIRE: &str = "alsa:pipewire";
+
 /// La configuración del sistema, salvo en la pedalera: ahí se pide la que tenga más canales, porque la seca y la
 /// reamplificación van en los que un programa corriente no usa.
 pub fn configurar(d: &cpal::Device, entrada: bool) -> Result<cpal::SupportedStreamConfig, String> {
     let normal = if entrada { d.default_input_config() } else { d.default_output_config() }.map_err(explicar)?;
-    if !describir(d).is_some_and(|e| crate::pedalera::es_gp150(&e.nombre)) {
+    if !describir(d).is_some_and(|e| e.id == PIPEWIRE || crate::pedalera::es_gp150(&e.nombre)) {
         return Ok(normal);
     }
     let todas: Vec<cpal::SupportedStreamConfigRange> = if entrada { d.supported_input_configs().map(|c| c.collect()) } else { d.supported_output_configs().map(|c| c.collect()) }.unwrap_or_default();
@@ -150,7 +155,9 @@ impl Entrada {
             f => Err(format!("Formato de audio no admitido: {f}")),
         }?;
         flujo.play().map_err(|e| e.to_string())?;
-        Ok(Entrada { _flujo: Some(flujo), _vive: Arc::new(()), equipo: describir(&d).map_or("Entrada predeterminada".into(), |e| e.nombre), r })
+        let e = describir(&d).unwrap_or(Equipo { id: String::new(), nombre: "Entrada predeterminada".into() });
+        let seis = r.canales >= 6 && (e.id == PIPEWIRE || crate::pedalera::es_gp150(&e.nombre));
+        Ok(Entrada { _flujo: Some(flujo), _vive: Arc::new(()), equipo: e.nombre, seis, r })
     }
 
     /// Una GP-150 de mentira para el robot: 1-2 la guitarra seca, 3-4 con efectos y 5-6 el computador.
@@ -177,7 +184,7 @@ impl Entrada {
                 std::thread::sleep(Duration::from_nanos(toca.saturating_sub(reloj())));
             }
         });
-        Entrada { _flujo: None, _vive: vive, equipo: "Valeton GP-150 (simulada)".into(), r }
+        Entrada { _flujo: None, _vive: vive, equipo: "Valeton GP-150 (simulada)".into(), seis: true, r }
     }
 
     pub fn canales(&self) -> usize {
@@ -251,8 +258,8 @@ where
 }
 
 /// Lo que se puede grabar de un equipo, con el nombre de cada opción.
-pub fn fuentes(equipo: &str, canales: usize) -> Vec<(Par, String)> {
-    if crate::pedalera::es_gp150(equipo) && canales >= 6 {
+pub fn fuentes(seis: bool, canales: usize) -> Vec<(Par, String)> {
+    if seis {
         return vec![
             ((2, 3), "Guitarra con efectos (3-4)".into()),
             ((0, 1), "Guitarra según REC Mode (1-2)".into()),
@@ -271,7 +278,7 @@ mod pruebas {
     #[test]
     fn la_toma_empieza_con_la_cancion() {
         let r = Arc::new(Receptor::nuevo(6, 48_000.0));
-        let e = Entrada { _flujo: None, _vive: Arc::new(()), equipo: "GP-150".into(), r: r.clone() };
+        let e = Entrada { _flujo: None, _vive: Arc::new(()), equipo: "GP-150".into(), seis: true, r: r.clone() };
         e.empezar(&[(2, 3), (0, 1)]);
         // Cada muestra lleva escrito su canal y su número; los avisos llegan con hasta 4 ms de retraso.
         let cero = 5_000_000_000u64;
@@ -299,12 +306,12 @@ mod pruebas {
 
     #[test]
     fn se_ofrecen_las_senales_de_cada_equipo() {
-        let f = fuentes("Valeton GP-150", 6);
+        let f = fuentes(true, 6);
         assert_eq!(f.iter().map(|x| x.0).collect::<Vec<_>>(), [(2, 3), (0, 1), (4, 5)]);
         // En modo Legacy la pedalera solo muestra dos canales.
-        assert_eq!(fuentes("Valeton GP-150", 2)[0], ((0, 1), "Estéreo".into()));
-        assert_eq!(fuentes("Micrófono", 1), [((0, 0), "Mono".into())]);
-        assert_eq!(fuentes("Interfaz", 4).len(), 6);
+        assert_eq!(fuentes(false, 2)[0], ((0, 1), "Estéreo".into()));
+        assert_eq!(fuentes(false, 1), [((0, 0), "Mono".into())]);
+        assert_eq!(fuentes(false, 4).len(), 6);
     }
 
     /// Solo mira qué hay conectado, sin abrir nada: `cargo test --release conectados -- --ignored --nocapture`.

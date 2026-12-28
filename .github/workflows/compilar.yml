@@ -2,7 +2,7 @@ name: Compilar
 
 on:
   push:
-    branches: [main]
+    branches: [main, "prueba/**"]
     tags: ["v*"]
     paths-ignore: ["docs/**", ".github/workflows/guia.yml"]
   pull_request:
@@ -140,6 +140,44 @@ jobs:
           name: robot
           path: fotos/
 
+  # La pestaña Conexiones con PipeWire andando y una GP-150 simulada en él.
+  pipewire:
+    needs: empaquetar
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: leito-studio-linux
+      - name: Instalar
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./leito-studio_*_amd64.deb xvfb openbox dbus-x11 pipewire pipewire-bin pipewire-alsa wireplumber
+      - name: Cablear
+        timeout-minutes: 5
+        run: |
+          mkdir fotos
+          export XDG_RUNTIME_DIR=$PWD/run; mkdir -m 700 run
+          cat > prueba.sh <<'FIN'
+          pipewire & sleep 1
+          wireplumber & sleep 3
+          nodo() { pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=$1 node.description=\"$2\" media.class=$3 object.linger=true audio.position=[ $4 ] }"; }
+          nodo audifonos "Audífonos" Audio/Sink "FL FR"
+          nodo gp150.sale "GP-150 Pro" Audio/Sink "AUX0 AUX1 AUX2 AUX3"
+          nodo gp150.entra "GP-150 Pro" Audio/Source/Virtual "AUX0 AUX1 AUX2 AUX3 AUX4 AUX5"
+          sleep 2
+          openbox & sleep 1
+          LEITO_PIPEWIRE=1 leito-studio --robot fotos
+          pw-link -l > fotos/enlaces.txt
+          pw-dump > fotos/volcado.json
+          FIN
+          xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash prueba.sh 2>&1 | tee fotos/robot.txt
+          grep -q "ROBOT: todo bien" fotos/robot.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pipewire
+          path: fotos/
+
   # Distribuciones recién instaladas: que el paquete traiga todo lo que necesita.
   distribuciones:
     needs: empaquetar
@@ -242,7 +280,7 @@ jobs:
 
   publicar:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [empaquetar, pruebas, surge, robot, distribuciones, windows, pruebas-windows]
+    needs: [empaquetar, pruebas, surge, robot, pipewire, distribuciones, windows, pruebas-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write

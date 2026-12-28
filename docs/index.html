@@ -45,6 +45,7 @@
     <a href="#ventana">La ventana, parte por parte</a>
     <a href="#hacer">Otras cosas que vas a necesitar</a>
     <a href="#gp150">Grabar con la Valeton GP-150</a>
+    <a href="#conexiones">Conexiones</a>
     <a href="#atajos">Atajos</a>
     <a href="#ayuda">Si algo no funciona</a>
   </div>
@@ -197,12 +198,25 @@ cd leito-studio-*/ && ./instalar.sh</code></pre>
     <li>Pulsa <b>Grabar</b> (<kbd>F8</kbd>) y toca. Pulsa otra vez para terminar.</li>
   </ol>
   <div class="temas">
+    <details><summary>Conectarla en Linux sin quitársela a los demás programas</summary><p>Abre la pestaña <b>Conexiones</b> y pulsa <b>Cablear la GP-150</b>. Leito Studio se pasa a PipeWire y une los diez canales. Si dice que la pedalera no muestra todos, elige su perfil <b>Pro Audio</b> en la configuración de sonido (por ejemplo, en <code>pavucontrol</code>).</p></details>
     <details><summary>Cambiarle el sonido a una toma ya grabada</summary><p>Antes de grabar, pon <b>REC Mode</b> L y R en <b>Dry</b> en la pedalera y marca <b>Guardar también la señal seca</b>. Quedan dos canales: uno con efectos y otro seco, silenciado. Después elige el canal seco, pon otro patch y pulsa <b>Pasar por la pedalera</b>: el programa le manda la guitarra y graba el resultado en su lugar. No toques mientras lo hace.</p></details>
     <details><summary>Cambiar de patch durante la canción</summary><p>En <b>Cambios de patch en la canción</b> agrega el compás y el número, de 1 a 200. Al tocar en modo <b>Canción</b>, la pedalera cambia sola. Se guardan con el proyecto.</p></details>
     <details><summary>Que los retardos queden a tiempo</summary><p>Marca <b>Usar el tempo de la canción</b>. La pedalera acepta de 40 a 300 ppm, sin decimales.</p></details>
     <details><summary>La toma queda corrida</summary><p>El atraso del equipo ya se descuenta. Si aun así queda tarde, sube <b>Adelantar</b> unos milisegundos; si queda antes, bájalo. Ayuda usar la GP-150 como entrada y también como salida.</p></details>
     <details><summary>En Linux dice que otro programa la está usando</summary><p>El programa abre la pedalera directamente, así que PipeWire tiene que soltarla. Desconéctala en qpwgraph, o cierra lo que suene por ella, espera unos segundos y pulsa <b>Actualizar</b>.</p></details>
     <details><summary>No aparece la señal seca o reamplificar está apagado</summary><p>Hacen falta los seis canales de entrada y los cuatro de salida. Revisa que <b>USB Mode</b> esté en <b>Normal</b> y no en <b>Legacy</b>. El programa dice debajo del botón qué le falta.</p></details>
+  </div>
+</section>
+
+<section id="conexiones">
+  <h2>Conexiones</h2>
+  <p class="intro">Muestra qué equipos y programas hay, y qué está unido con qué. Se abre con <kbd>F10</kbd>. En verde va el audio y en rosado, el MIDI.</p>
+  <img class="foto" src="capturas/conexiones.webp" width="1440" height="560" loading="lazy" alt="Pestaña Conexiones con la GP-150 unida a Leito Studio por sus diez canales">
+  <div class="temas">
+    <details open><summary>Unir y separar, en Linux</summary><p>Arrastra de un puerto a otro para unirlos: una salida con una entrada, audio con audio y MIDI con MIDI. Para quitar un cable, haz clic derecho sobre él. Las cajas se mueven arrastrando su título y <kbd>Ctrl</kbd> + rueda acerca. Es el mapa de todo el sistema, así que también cambia por dónde suenan los demás programas.</p></details>
+    <details><summary>Que las conexiones vuelvan solas</summary><p><b>Guardar en el proyecto</b> recuerda las conexiones de audio de Leito Studio. Al abrir ese proyecto se ponen otra vez. Si falta el equipo, se deja lo que haya puesto el sistema.</p></details>
+    <details><summary>Dice que falta pw-dump o pipewire-alsa</summary><p>Son partes de PipeWire. En Debian y Ubuntu: <code>sudo apt install pipewire-bin pipewire-alsa</code></p></details>
+    <details><summary>En Windows</summary><p>Muestra las conexiones de Leito Studio, sin poder cambiarlas ahí: Windows no permite unir unos programas con otros. El equipo de entrada y el de salida se eligen en <b>Audio</b>.</p></details>
   </div>
 </section>
 

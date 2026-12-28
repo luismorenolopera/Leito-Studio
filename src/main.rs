@@ -2,6 +2,7 @@
 //! Leito Studio: un estudio de música hecho en Rust.
 
 mod ajustes;
+mod conexiones;
 mod demo;
 mod exportar;
 mod grabacion;

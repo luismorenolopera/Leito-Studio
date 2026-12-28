@@ -2,6 +2,7 @@
 
 mod arreglo;
 mod canales;
+mod conexiones;
 mod explorador;
 mod grabar;
 mod inspector;
@@ -26,6 +27,7 @@ use tema::*;
 pub enum Arriba {
     Arreglo,
     Piano,
+    Conexiones,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Abajo {
@@ -112,6 +114,7 @@ pub struct App {
     exp: explorador::Estado,
     pub plug: plugins::Estado,
     grab: grabar::Estado,
+    con: conexiones::Estado,
     editando_auto: Option<usize>,
     niveles: Vec<[f32; 2]>,
     niveles_canal: Vec<f32>,
@@ -235,6 +238,7 @@ impl App {
             exp: Default::default(),
             plug: plugins::Estado::nuevo(duena, robot.is_none()),
             grab,
+            con: conexiones::Estado::nuevo(robot.is_some()),
             editando_auto: None,
             niveles: vec![[0.0; 2]; PISTAS_MEZCLA],
             niveles_canal: vec![0.0; MAX_CANALES],
@@ -726,12 +730,13 @@ impl App {
         if tecla(Modifiers::NONE, Key::F8) {
             self.alternar_grabacion();
         }
-        for (k, f) in [(Key::F5, 0), (Key::F6, 1), (Key::F7, 2), (Key::F9, 3)] {
+        for (k, f) in [(Key::F5, 0), (Key::F6, 1), (Key::F7, 2), (Key::F9, 3), (Key::F10, 4)] {
             if tecla(Modifiers::NONE, k) {
                 match f {
                     0 => self.arriba = Arriba::Arreglo,
                     1 => self.abajo = Abajo::Canales,
                     2 => self.arriba = Arriba::Piano,
+                    4 => self.arriba = Arriba::Conexiones,
                     _ => self.abajo = Abajo::Mezclador,
                 }
             }
@@ -759,7 +764,12 @@ impl App {
         let todo = tecla(ctrl, Key::A);
         let duplicar = tecla(ctrl, Key::D);
         let e = Edicion { copiar: copiar || cortar, borrar: borrar || cortar, pegar, todo, duplicar };
-        if self.arriba == Arriba::Arreglo { self.editar_clips(e) } else { self.editar_notas(e) }
+        match self.arriba {
+            Arriba::Arreglo => self.editar_clips(e),
+            Arriba::Piano => self.editar_notas(e),
+            Arriba::Conexiones if e.borrar => self.soltar_elegido(),
+            Arriba::Conexiones => {}
+        }
 
         // El teclado del computador como piano.
         let eventos: Vec<(u8, bool)> = ctx.input(|i| {
@@ -830,7 +840,7 @@ impl App {
             Grid::new("ayuda").num_columns(2).spacing([18.0, 5.0]).show(ui, |ui| {
                 for (a, b) in [
                     ("Espacio", "Tocar o parar"),
-                    ("F5 / F7", "Arreglo / piano"),
+                    ("F5 / F7 / F10", "Arreglo / piano / conexiones"),
                     ("F6 / F9", "Canales / mezclador"),
                     ("F8", "Grabar la entrada de audio, o terminar"),
                     ("Z a M, Q a P", "Tocar notas; RePág y AvPág cambian la octava"),
@@ -872,12 +882,15 @@ impl App {
 
     fn pestanas(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            for (t, a, k) in [("Arreglo", Arriba::Arreglo, "F5"), ("Piano", Arriba::Piano, "F7")] {
+            for (t, a, k) in [("Arreglo", Arriba::Arreglo, "F5"), ("Piano", Arriba::Piano, "F7"), ("Conexiones", Arriba::Conexiones, "F10")] {
                 if ui.selectable_label(self.arriba == a, t).on_hover_text(k).clicked() {
                     self.arriba = a;
                 }
             }
             ui.separator();
+            if self.arriba == Arriba::Conexiones {
+                return self.barra_conexiones(ui);
+            }
             for (i, h, t) in [(Icono::Lapiz, Herramienta::Dibujar, "Dibujar"), (Icono::Marco, Herramienta::Seleccionar, "Seleccionar"), (Icono::Tijera, Herramienta::Cortar, "Cortar en dos")] {
                 if icono(ui, i, self.herramienta == h, MOSTAZA, t).clicked() {
                     self.herramienta = h;
@@ -983,6 +996,7 @@ impl eframe::App for App {
 
         self.atender_plugins();
         self.atender_grabacion();
+        self.atender_conexiones();
         self.atajos(&ctx);
         Panel::top("transporte").show(ui, |ui| self.transporte(ui));
         Panel::left("explorador").default_size(212.0).show(ui, |ui| self.explorador(ui));
@@ -1009,6 +1023,7 @@ impl eframe::App for App {
             match self.arriba {
                 Arriba::Arreglo => self.arreglo(ui),
                 Arriba::Piano => self.piano(ui),
+                Arriba::Conexiones => self.conexiones(ui),
             }
         });
         self.ventanas(&ctx);
@@ -1028,7 +1043,7 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         // Mientras suena se dibuja seguido; en reposo basta con revisar de vez en cuando.
-        let vivo = self.tocando() || self.tablero.voces.load(Relaxed) > 0 || self.exportando.is_some() || self.aviso.is_some() || self.robot.is_some() || self.plug.ocupado() || self.grab.ocupado() || self.niveles[0][0] > 1e-3;
+        let vivo = self.tocando() || self.tablero.voces.load(Relaxed) > 0 || self.exportando.is_some() || self.aviso.is_some() || self.robot.is_some() || self.plug.ocupado() || self.grab.ocupado() || self.arriba == Arriba::Conexiones || self.niveles[0][0] > 1e-3;
         ctx.request_repaint_after(std::time::Duration::from_millis(if vivo { 16 } else { 250 }));
     }
 }
