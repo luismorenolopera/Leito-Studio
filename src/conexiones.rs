@@ -138,6 +138,7 @@ pub fn leer_pipewire(texto: &str, pid: u32) -> Result<Mapa, String> {
         let interno = q["node.name"].as_str().unwrap_or("?");
         let nombre = ["node.description", "application.name", "node.nick", "node.name"].iter().find_map(|k| q[*k].as_str()).unwrap_or("?");
         let propio_ = num(&q["client.id"]).is_some_and(|c| nuestros.contains(&c)) || num(&q["application.process.id"]) == Some(pid);
+        let es_fuente = q["media.class"].as_str().is_some_and(|c| c.contains("Source"));
         let mut suyos = puertos.remove(&id).unwrap_or_default();
         suyos.sort_by_key(|p| p.0);
         // Un equipo de salida trae también copias de lo que suena, para grabarlas.
@@ -146,7 +147,10 @@ pub fn leer_pipewire(texto: &str, pid: u32) -> Result<Mapa, String> {
             let mut clase = Clase::Audio;
             for (_, pid, p) in &suyos {
                 let q = &p["info"]["props"];
-                let es_escucha = q["port.monitor"].as_bool().or_else(|| q["port.monitor"].as_str().map(|s| s == "true")).unwrap_or(false);
+                let tecnico = q["port.name"].as_str().unwrap_or("?");
+                // Los micrófonos virtuales también traen la marca de escucha en lo que entregan; el nombre los distingue.
+                let marcado = q["port.monitor"].as_bool().or_else(|| q["port.monitor"].as_str().map(|s| s == "true")).unwrap_or(false);
+                let es_escucha = marcado && tecnico.starts_with("monitor");
                 if (p["info"]["direction"].as_str() == Some("output")) != sale || es_escucha != escucha {
                     continue;
                 }
@@ -156,7 +160,6 @@ pub fn leer_pipewire(texto: &str, pid: u32) -> Result<Mapa, String> {
                 } else if !formato.contains("audio") {
                     continue;
                 }
-                let tecnico = q["port.name"].as_str().unwrap_or("?");
                 let i = lista.len();
                 let (clave, nombre) = if propio_ {
                     let que = match (sale, i / 2) {
@@ -178,7 +181,8 @@ pub fn leer_pipewire(texto: &str, pid: u32) -> Result<Mapa, String> {
                 };
                 lista.push(Puerto { id: format!("pw:{pid}"), clave, nombre });
             }
-            if lista.is_empty() {
+            // La escucha de lo que este programa graba no es una salida suya.
+            if lista.is_empty() || (propio_ && escucha) {
                 continue;
             }
             let lado = if escucha { "escucha" } else if sale { "sale" } else { "entra" };
@@ -191,7 +195,7 @@ pub fn leer_pipewire(texto: &str, pid: u32) -> Result<Mapa, String> {
                 _ if escucha => format!("{nombre} (escucha)"),
                 _ => nombre.to_string(),
             };
-            m.nodos.push(Nodo { id: format!("pw:{id}/{lado}"), clave: format!("{base}|{vez}"), nombre, clase, sale, propio: propio_, secundario: escucha || clase == Clase::Midi, puertos: lista });
+            m.nodos.push(Nodo { id: format!("pw:{id}/{lado}"), clave: format!("{base}|{vez}"), nombre, clase, sale, propio: propio_, secundario: escucha || clase == Clase::Midi || (es_fuente && !sale), puertos: lista });
         }
     }
     for l in de_tipo(":Link") {
@@ -343,6 +347,8 @@ mod linux {
     #[derive(Default)]
     pub struct Linux {
         seq: Option<Seq>,
+        /// ALSA escribe un error en la terminal cada vez que se intenta: con una basta.
+        intentado: bool,
     }
 
     // Solo lo usa el hilo del servicio.
@@ -361,7 +367,8 @@ mod linux {
 
     impl Linux {
         fn midi(&mut self, m: &mut Mapa) -> Option<()> {
-            if self.seq.is_none() {
+            if self.seq.is_none() && !self.intentado {
+                self.intentado = true;
                 self.seq = Seq::open(None, None, true).ok();
             }
             let seq = self.seq.as_ref()?;
@@ -542,7 +549,13 @@ mod pruebas {
             r#"{"id":50,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_input.usb-Valeton_GP-150-00.pro-input-0","node.description":"GP-150 Pro"}}}"#.into(),
             r#"{"id":51,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_output.usb-Valeton_GP-150-00.pro-output-0","node.description":"GP-150 Pro"}}}"#.into(),
             r#"{"id":60,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_playback.leito-studio","application.name":"PipeWire ALSA [leito-studio]","client.id":31}}}"#.into(),
+            r#"{"id":62,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_capture.leito-studio","client.id":31}}}"#.into(),
+            puerto(620, 62, 0, "input_FL", false, A, false),
+            puerto(621, 62, 1, "monitor_FL", true, A, true),
             r#"{"id":61,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"Camara","client.id":32}}}"#.into(),
+            r#"{"id":55,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"virtual","node.description":"GP-150 virtual","media.class":"Audio/Source/Virtual"}}}"#.into(),
+            puerto(550, 55, 0, "input_MONO", false, A, false),
+            puerto(551, 55, 1, "capture_MONO", true, A, true),
             r#"{"id":70,"type":"PipeWire:Interface:Node","info":null}"#.into(),
             puerto(700, 61, 0, "out_0", true, "32 bit float RGBA video", false),
         ];
@@ -560,7 +573,8 @@ mod pruebas {
     fn se_entiende_a_pipewire() {
         let m = leer_pipewire(&volcado(), 4321).unwrap();
         let n = |id: &str| m.nodos.iter().find(|n| n.id == id).unwrap();
-        assert_eq!(m.nodos.len(), 4, "el video no cuenta");
+        assert_eq!(m.nodos.len(), 7, "el video no cuenta");
+        assert!(!n("pw:55/sale").secundario && n("pw:55/entra").secundario, "un micrófono virtual no es una escucha");
         let g = n("pw:50/sale");
         assert_eq!(g.puertos.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["pw:100", "pw:101", "pw:102", "pw:103", "pw:104", "pw:105"]);
         assert_eq!((g.puertos[0].nombre.as_str(), g.puertos[2].nombre.as_str(), g.puertos[5].nombre.as_str()), ("1 · según REC Mode", "3 · con efectos", "6 · computador"));
@@ -568,6 +582,8 @@ mod pruebas {
         assert!(n("pw:51/escucha").secundario && !g.secundario && !g.propio);
         let yo = n("pw:60/sale");
         assert!(yo.propio && yo.nombre == "Leito Studio · salida" && yo.puertos[1].clave == "leito|sale|1");
+        assert_eq!(n("pw:62/entra").puertos[0].clave, "leito|entra|0");
+        assert!(!m.nodos.iter().any(|n| n.id == "pw:62/escucha"), "lo que grabamos no es una salida nuestra");
         assert_eq!(m.enlaces, [Enlace { id: 400, de: "pw:300".into(), a: "pw:200".into() }]);
         assert_eq!(m.propias(), [("leito|sale|0".into(), "pw|alsa_output.usb-Valeton_GP-150-00.pro-output-0|playback_AUX0".into())]);
         assert!(leer_pipewire("no", 1).is_err());

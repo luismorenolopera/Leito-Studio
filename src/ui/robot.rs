@@ -419,7 +419,11 @@ fn pasos_pipewire() -> Vec<Paso> {
             let (mut hay, mut quiere) = (a.con.mapa().propias(), a.proy.conexiones.clone());
             hay.sort();
             quiere.sort();
-            println!("      {} cables; aviso: {:?}", hay.len(), a.aviso.as_ref().map(|x| &x.0));
+            println!("      {} cables; entrada: {:?}, segundos {:?}", hay.len(), a.grab.equipo_entrada(), a.grab.nivel());
+            if hay != quiere {
+                a.con.mapa().nodos.iter().for_each(|n| println!("      {}: {} [{}] propio {} {:?}", n.id, n.nombre, n.clave, n.propio, n.puertos.iter().map(|p| (&p.id, &p.clave)).collect::<Vec<_>>()));
+                println!("      {:?}", a.con.mapa().enlaces);
+            }
             hay == quiere && hay.len() == 10
         }),
     ]

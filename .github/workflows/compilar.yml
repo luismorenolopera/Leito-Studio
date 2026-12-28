@@ -157,18 +157,21 @@ jobs:
         run: |
           mkdir fotos
           export XDG_RUNTIME_DIR=$PWD/run; mkdir -m 700 run
+          mkdir -p ~/.config/pipewire/pipewire.conf.d
+          cat > ~/.config/pipewire/pipewire.conf.d/equipos.conf <<'FIN'
+          context.objects = [
+            { factory = adapter args = { factory.name = support.null-audio-sink node.name = audifonos node.description = "Audífonos" media.class = Audio/Sink audio.position = [ FL FR ] } }
+            { factory = adapter args = { factory.name = support.null-audio-sink node.name = gp150.sale node.description = "GP-150 Pro" media.class = Audio/Sink audio.position = [ AUX0 AUX1 AUX2 AUX3 ] } }
+            { factory = adapter args = { factory.name = support.null-audio-sink node.name = gp150.entra node.description = "GP-150 Pro" media.class = Audio/Source/Virtual audio.position = [ AUX0 AUX1 AUX2 AUX3 AUX4 AUX5 ] } }
+          ]
+          FIN
           cat > prueba.sh <<'FIN'
+          trap 'kill $(jobs -p)' EXIT
           pipewire & sleep 1
           wireplumber & sleep 3
-          nodo() { pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=$1 node.description=\"$2\" media.class=$3 object.linger=true audio.position=[ $4 ] }"; }
-          nodo audifonos "Audífonos" Audio/Sink "FL FR"
-          nodo gp150.sale "GP-150 Pro" Audio/Sink "AUX0 AUX1 AUX2 AUX3"
-          nodo gp150.entra "GP-150 Pro" Audio/Source/Virtual "AUX0 AUX1 AUX2 AUX3 AUX4 AUX5"
-          sleep 2
+          pw-link -io
           openbox & sleep 1
           LEITO_PIPEWIRE=1 leito-studio --robot fotos
-          pw-link -l > fotos/enlaces.txt
-          pw-dump > fotos/volcado.json
           FIN
           xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash prueba.sh 2>&1 | tee fotos/robot.txt
           grep -q "ROBOT: todo bien" fotos/robot.txt

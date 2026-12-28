@@ -94,6 +94,11 @@ impl Estado {
         self.entrada().map(|e| (e.equipo.clone(), e.canales()))
     }
 
+    /// El pico del primer canal, para saber si la entrada recibe algo.
+    pub fn nivel(&self) -> Option<f32> {
+        self.entrada().map(|e| e.pico(0))
+    }
+
     /// Con la ventana cerrada no hay razón para tener abierto un micrófono, salvo que haya cables puestos en ella.
     fn cerrar_entrada(&mut self) {
         if self.curso.is_none() && self.guardar && self.ajustes.entrada.as_deref() != Some(grabacion::PIPEWIRE) {

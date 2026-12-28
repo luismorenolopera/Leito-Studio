@@ -16,6 +16,7 @@ enum Agarre {
 
 pub struct Estado {
     servicio: Option<Servicio>,
+    simulado: bool,
     mapa: Mapa,
     /// Esquina de cada caja, por su clave.
     lugares: HashMap<String, Pos2>,
@@ -35,6 +36,7 @@ impl Estado {
     pub fn nuevo(robot: bool) -> Self {
         Estado {
             servicio: if robot { None } else { Servicio::del_sistema() },
+            simulado: false,
             mapa: Mapa::default(),
             lugares: HashMap::new(),
             a_mano: Default::default(),
@@ -51,12 +53,14 @@ impl Estado {
 
     pub fn simular(&mut self) {
         self.servicio = Some(Servicio::nuevo(Box::new(Simulado::nuevo())));
+        self.simulado = true;
         self.mirando = false;
     }
 
     /// Para el robot en un Linux con PipeWire.
     pub fn usar_sistema(&mut self) {
         self.servicio = Servicio::del_sistema();
+        self.simulado = false;
         self.mirando = false;
     }
 
@@ -420,7 +424,7 @@ impl App {
 
     /// Pasa la salida y la entrada a PipeWire, donde Leito Studio tiene todos los canales que usa la pedalera.
     fn usar_pipewire(&mut self) -> Result<(), String> {
-        if self.robot.is_some() && !cfg!(target_os = "linux") {
+        if self.con.simulado {
             return Ok(());
         }
         if !crate::grabacion::equipos(false).iter().any(|e| e.id == PIPEWIRE) {

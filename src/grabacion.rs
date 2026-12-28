@@ -107,8 +107,29 @@ fn explicar(e: impl std::fmt::Display) -> String {
     if bajo.contains("busy") || bajo.contains("in use") || bajo.contains("another") { "Otro programa está usando este equipo. Ciérralo, o desconéctalo de él, y pulsa Actualizar.".into() } else { t }
 }
 
+/// PipeWire recorta los canales de un programa a los del primer equipo donde lo conecta: con unos audífonos, los
+/// cuatro que usa la pedalera quedarían en dos. Con esto los conserva. Solo se pide al abrirse por PipeWire, porque
+/// en lo demás sí conviene que adapte los canales al equipo.
+#[cfg(target_os = "linux")]
+fn conservar_canales(si: bool) {
+    use std::sync::atomic::AtomicBool;
+    const VARIABLE: &str = "PIPEWIRE_PROPS";
+    static PUESTA: AtomicBool = AtomicBool::new(false);
+    // Lo que haya configurado la persona se respeta.
+    if PUESTA.load(Relaxed) == si || (si && std::env::var_os(VARIABLE).is_some()) {
+        return;
+    }
+    PUESTA.store(si, Relaxed);
+    // Se cambia desde el hilo de la interfaz y justo antes de abrir el equipo, que es cuando PipeWire la lee.
+    unsafe {
+        if si { std::env::set_var(VARIABLE, "{ stream.dont-remix = true }") } else { std::env::remove_var(VARIABLE) }
+    }
+}
+
 /// Busca un equipo por su identificador; sin él, el predeterminado del sistema.
 pub fn buscar(entrada: bool, id: Option<&str>) -> Result<cpal::Device, String> {
+    #[cfg(target_os = "linux")]
+    conservar_canales(id == Some(PIPEWIRE));
     let h = cpal::default_host();
     match id {
         Some(id) => id.parse().ok().and_then(|id| h.device_by_id(&id)).ok_or_else(|| "El equipo de audio elegido no está conectado".into()),
