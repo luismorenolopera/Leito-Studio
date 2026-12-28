@@ -36,6 +36,8 @@ pub struct VigiaSalida {
     sana: Instant,
     intentos: u32,
     pub reaperturas: u32,
+    cortes: u32,
+    contando: Instant,
 }
 
 pub struct Estado {
@@ -64,7 +66,7 @@ impl Estado {
     /// `leer` es falso en las pruebas: ni usan ni cambian los ajustes de la persona.
     pub fn nuevo(leer: bool) -> Self {
         Estado {
-            vigia: VigiaSalida { latidos: 0, desde: Instant::now(), sana: Instant::now(), intentos: 0, reaperturas: 0 },
+            vigia: VigiaSalida { latidos: 0, desde: Instant::now(), sana: Instant::now(), intentos: 0, reaperturas: 0, cortes: 0, contando: Instant::now() },
             abierta: false,
             ajustes: if leer { Ajustes::leer() } else { Ajustes::default() },
             guardar: leer,
@@ -212,6 +214,9 @@ impl App {
     /// Una vez por cuadro: si la tarjeta deja de pedir audio, la vuelve a abrir y sigue donde iba.
     pub(super) fn vigilar_salida(&mut self) {
         const QUIETA: Duration = Duration::from_millis(1500);
+        if self.crecer_bloque() {
+            return;
+        }
         let ahora = self.tablero.latidos.load(Relaxed);
         let v = &mut self.grab.vigia;
         if ahora != v.latidos {
@@ -233,19 +238,49 @@ impl App {
         let intentos = v.intentos;
         let causa = crate::motor::salida::ULTIMO_ERROR.lock().unwrap().take();
         eprintln!("La salida de audio se detuvo ({}); se abre otra vez", causa.as_deref().unwrap_or("sin aviso"));
+        self.reanudar_salida();
+        if intentos == 3 {
+            let equipo = self.audio.as_ref().map_or(String::new(), |a| a.equipo.clone());
+            self.avisar(format!("«{equipo}» no está recibiendo audio. Elige otra Salida en Audio o, en Linux, únela a un equipo en Conexiones."), true);
+        }
+    }
+
+    /// Con varios cortes seguidos el bloque es muy chico para este sistema: lo duplica y sigue donde iba.
+    fn crecer_bloque(&mut self) -> bool {
+        const CADA: Duration = Duration::from_millis(1000);
+        let v = &mut self.grab.vigia;
+        if v.contando.elapsed() < CADA {
+            return false;
+        }
+        let cortes = crate::motor::salida::CORTES.load(Relaxed);
+        let nuevos = cortes - v.cortes;
+        (v.cortes, v.contando) = (cortes, Instant::now());
+        let ahora = grabacion::BLOQUE_LINUX.load(Relaxed);
+        // Uno o dos sueltos pueden venir de abrir un plugin o de otro programa.
+        if !cfg!(target_os = "linux") || nuevos < 3 || ahora >= grabacion::BLOQUE_MAX || self.audio.is_err() {
+            return false;
+        }
+        grabacion::BLOQUE_LINUX.store(ahora * 2, Relaxed);
+        eprintln!("{nuevos} cortes de audio: el bloque pasa a {} muestras", ahora * 2);
+        self.grab.vigia.reaperturas += 1;
+        self.reanudar_salida();
+        true
+    }
+
+    /// Abre otra vez la salida y sigue tocando desde la misma posición.
+    fn reanudar_salida(&mut self) {
         if self.grab.curso.is_some() {
             // Lo grabado hasta aquí se conserva.
             self.recoger();
         }
         let (tocaba, pos) = (self.tocando(), self.posicion().max(0.0) as u32);
         self.reabrir_salida();
+        if self.grab.entrada().is_some() && self.robot.is_none() {
+            self.abrir_entrada();
+        }
         if tocaba && self.audio.is_ok() {
             self.mandar(Orden::IrA(pos));
             self.mandar(Orden::Tocar);
-        }
-        if intentos == 3 {
-            let equipo = self.audio.as_ref().map_or(String::new(), |a| a.equipo.clone());
-            self.avisar(format!("«{equipo}» no está recibiendo audio. Elige otra Salida en Audio o, en Linux, únela a un equipo en Conexiones."), true);
         }
     }
 

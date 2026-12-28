@@ -19,6 +19,23 @@ pub fn reloj() -> u64 {
 /// deja el audio detenido para siempre.
 pub const LIMITE: Option<Duration> = if cfg!(target_os = "linux") { Some(Duration::from_millis(500)) } else { None };
 
+/// Muestras por bloque en Linux. PipeWire puede trabajar con bloques más grandes que los de un programa, y entonces
+/// el sonido se corta sin parar y la canción no avanza: por eso crece cuando hay cortes seguidos.
+pub static BLOQUE_LINUX: AtomicU32 = AtomicU32::new(BLOQUE_MIN);
+pub const BLOQUE_MIN: u32 = 512;
+pub const BLOQUE_MAX: u32 = 8192;
+
+/// El tamaño que se le pide al equipo, dentro de lo que admite. En los demás sistemas decide él.
+pub fn bloque(c: &cpal::SupportedStreamConfig, minimo: u32) -> cpal::BufferSize {
+    let quiere = BLOQUE_LINUX.load(Relaxed).max(minimo);
+    match c.buffer_size() {
+        _ if !cfg!(target_os = "linux") => cpal::BufferSize::Default,
+        // Caben al menos dos bloques.
+        cpal::SupportedBufferSize::Range { min, max } => cpal::BufferSize::Fixed(quiere.clamp(*min, (*max).max(*min))),
+        cpal::SupportedBufferSize::Unknown => cpal::BufferSize::Default,
+    }
+}
+
 /// Canales que se graban juntos, contando desde 0. Si son el mismo, la toma es mono.
 pub type Par = (usize, usize);
 
@@ -170,7 +187,9 @@ impl Entrada {
         let config = configurar(&d, true)?;
         let r = Arc::new(Receptor::nuevo(config.channels() as usize, config.sample_rate() as f32));
         let formato = config.sample_format();
-        let config: cpal::StreamConfig = config.into();
+        // Al grabar el atraso se descuenta: conviene un bloque holgado, para no perder sonido.
+        let tamano = bloque(&config, 2048);
+        let config = cpal::StreamConfig { buffer_size: tamano, ..config.into() };
         let flujo = match formato {
             SampleFormat::F32 => crear::<f32>(&d, config, r.clone()),
             SampleFormat::I16 => crear::<i16>(&d, config, r.clone()),

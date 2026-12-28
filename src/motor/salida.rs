@@ -8,6 +8,9 @@ use std::sync::mpsc::{Receiver, sync_channel};
 /// Lo último que falló en la salida, para poder contarlo.
 pub static ULTIMO_ERROR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
+/// Cortes de la salida desde que abrió el programa.
+pub static CORTES: AtomicU32 = AtomicU32::new(0);
+
 pub struct Audio {
     _flujo: cpal::Stream,
     pub ordenes: SyncSender<Orden>,
@@ -28,7 +31,8 @@ impl Audio {
         let motor = Motor::nuevo(fs, ins, tablero.clone(), Some(bota));
         let canales = config.channels() as usize;
         let formato = config.sample_format();
-        let config: cpal::StreamConfig = config.into();
+        let tamano = crate::grabacion::bloque(&config, 0);
+        let config = cpal::StreamConfig { buffer_size: tamano, ..config.into() };
         let flujo = match formato {
             SampleFormat::F32 => crear::<f32>(&equipo, config, motor, recibe, tablero),
             SampleFormat::I16 => crear::<i16>(&equipo, config, motor, recibe, tablero),
@@ -147,6 +151,12 @@ fn crear<T: SizedSample + FromSample<f32>>(
                 tablero.ocupado.store(false, Relaxed);
             },
             |e| {
+                if e.kind() == cpal::ErrorKind::Xrun {
+                    // Pueden ser decenas por segundo: con el primero basta en la terminal.
+                    if CORTES.fetch_add(1, Relaxed) > 0 {
+                        return;
+                    }
+                }
                 eprintln!("Audio: {e}");
                 *ULTIMO_ERROR.lock().unwrap() = Some(e.to_string());
             },

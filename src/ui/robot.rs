@@ -458,8 +458,15 @@ fn pasos_pipewire() -> Vec<Paso> {
         Segundos(3.0),
         Comprobar("después de grabar, el arreglo suena y avanza", |a| estado_audio(a) > 4.8 && a.niveles[0][0] > 0.05),
         // Al abrirse otros programas, PipeWire cambia el tamaño de los bloques.
-        Hacer(|_| bloque_pipewire("8192")),
+        Hacer(|_| bloque_pipewire("2048")),
         Segundos(4.0),
+        Hacer(|a| {
+            a.mandar(Orden::IrA(4 * COMPAS));
+        }),
+        Segundos(3.0),
+        Comprobar("sigue con bloques de una pedalera", |a| estado_audio(a) > 4.8),
+        Hacer(|_| bloque_pipewire("8192")),
+        Segundos(7.0),
         Hacer(|a| {
             a.mandar(Orden::IrA(4 * COMPAS));
         }),
