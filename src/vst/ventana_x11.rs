@@ -38,10 +38,37 @@ struct Abierta {
     fija: bool,
 }
 
+/// Xlib, que es lo que usan casi todos los plugins, cierra el programa entero ante cualquier error, aunque
+/// sea inofensivo. Aquí solo se anota. Si la ventana principal ya puso su propio aviso, se deja ese.
+fn aguantar_errores() {
+    use std::ffi::{c_int, c_void};
+    type Aviso = Option<unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int>;
+    unsafe extern "C" fn anotar(_: *mut c_void, _: *mut c_void) -> c_int {
+        eprintln!("Un plugin hizo un pedido inválido a X11; se ignora");
+        0
+    }
+    unsafe {
+        let h = libc::dlopen(c"libX11.so.6".as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+        let f = if h.is_null() { h } else { libc::dlsym(h, c"XSetErrorHandler".as_ptr()) };
+        if f.is_null() {
+            return;
+        }
+        let poner: unsafe extern "C" fn(Aviso) -> Aviso = std::mem::transmute(f);
+        let habia = poner(Some(anotar));
+        // Con `None` Xlib vuelve al suyo; así se sabe cuál es.
+        poner(None);
+        let de_xlib = poner(Some(anotar));
+        if habia.map(|f| f as usize) != de_xlib.map(|f| f as usize) {
+            poner(habia);
+        }
+    }
+}
+
 /// Una sola conexión para todas las ventanas. `None` si no hay servidor X.
 fn pantalla() -> Option<&'static Pantalla> {
     static P: OnceLock<Option<Pantalla>> = OnceLock::new();
     P.get_or_init(|| {
+        aguantar_errores();
         let (x, n) = x11rb::connect(None).ok()?;
         let raiz = x.setup().roots[n].root;
         let atomos = Atomos::new(&x).ok()?.reply().ok()?;

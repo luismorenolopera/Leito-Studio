@@ -357,6 +357,7 @@ fn las_ventanas_se_abren_se_estiran_y_se_cierran() {
                 assert!(!w.cerrada());
                 assert_eq!(pantalla::interior(hija), (500, 300));
                 pantalla::estirar(h, 320, 180);
+                assert!(!w.cerrada());
             }
             v.atender();
             pantalla::pedir_cierre(h);
