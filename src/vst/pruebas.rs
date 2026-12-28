@@ -11,6 +11,11 @@ use std::sync::OnceLock;
 
 const BIBLIOTECAS: [&str; 2] = if cfg!(windows) { ["prueba_vst2.dll", "prueba_vst3.dll"] } else { ["libprueba_vst2.so", "libprueba_vst3.so"] };
 
+thread_local! {
+    /// Cuántas veces más un VST3 se niega a decir el tamaño de su ventana, como hacen algunos en Linux.
+    pub static NIEGA: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 /// Compila los plugins una vez y devuelve (sinte VST3, ganancia VST3, VST2).
 fn fichas() -> &'static [Ficha; 3] {
     static F: OnceLock<[Ficha; 3]> = OnceLock::new();
@@ -370,6 +375,30 @@ fn las_ventanas_se_abren_se_estiran_y_se_cierran() {
     let g = Plugin::crear(&fichas()[1], &[], 48_000.0, false).unwrap();
     assert!(ventana::Ventana::abrir(g.clone(), "Prueba", std::ptr::null_mut()).is_err_and(|e| e.contains("no tiene ventana")));
     assert_eq!(g.latencia(), 480);
+}
+
+#[test]
+fn se_abre_aunque_el_plugin_no_diga_su_tamano() {
+    if !pantalla::hay() {
+        return println!("Sin pantalla no hay ventanas que probar");
+    }
+    let v = Plugin::crear(&fichas()[0], &[], 48_000.0, false).unwrap();
+    // Lo dice apenas tiene ventana.
+    NIEGA.set(1);
+    let w = ventana::Ventana::abrir(v.clone(), "Prueba", std::ptr::null_mut()).unwrap();
+    assert_eq!(pantalla::interior(v.buzon.hwnd()), (320, 180));
+    drop(w);
+    // Lo dice un rato después.
+    NIEGA.set(4);
+    let w = ventana::Ventana::abrir(v.clone(), "Prueba", std::ptr::null_mut()).unwrap();
+    assert_eq!(pantalla::interior(v.buzon.hwnd()), PROVISIONAL);
+    if cfg!(not(windows)) {
+        for _ in 0..6 {
+            assert!(!w.cerrada());
+        }
+        assert_eq!(pantalla::interior(v.buzon.hwnd()), (320, 180), "no se ajustó cuando lo dijo");
+    }
+    NIEGA.set(0);
 }
 
 /// Guarda la foto de una ventana y cuenta sus colores.

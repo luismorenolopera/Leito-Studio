@@ -751,11 +751,6 @@ impl V3 {
         }
     }
 
-    fn rect(&self) -> Option<ViewRect> {
-        let v = self.vista.borrow().clone()?;
-        let mut r = ViewRect { left: 0, top: 0, right: 0, bottom: 0 };
-        (unsafe { v.getSize(&mut r) } == kResultOk).then_some(r)
-    }
 }
 
 impl Motorcito for V3 {
@@ -932,7 +927,7 @@ impl Motorcito for V3 {
         self.ctrl.is_some()
     }
 
-    fn preparar_vista(&self, escala: f32) -> Result<(i32, i32, bool), String> {
+    fn preparar_vista(&self, escala: f32) -> Result<(), String> {
         let k = self.ctrl.as_ref().ok_or("Este plugin no tiene ventana")?;
         unsafe {
             let v = ComPtr::from_raw(k.createView(ViewType::kEditor)).ok_or("Este plugin no tiene ventana")?;
@@ -943,20 +938,30 @@ impl Motorcito for V3 {
             if let Some(e) = v.cast::<IPlugViewContentScaleSupport>() {
                 e.setContentScaleFactor(escala);
             }
-            let estira = v.canResize() == kResultOk;
             *self.vista.borrow_mut() = Some(v);
-            let r = self.rect().ok_or("El plugin no dijo el tamaño de su ventana")?;
-            Ok((r.right - r.left, r.bottom - r.top, estira))
+            Ok(())
         }
     }
 
-    fn poner_vista(&self, padre: Manija) -> Result<(i32, i32), String> {
+    fn poner_vista(&self, padre: Manija) -> Result<(), String> {
         let v = self.vista.borrow().clone().ok_or("Sin vista")?;
         if unsafe { v.attached(padre as *mut c_void, VENTANA) } != kResultOk {
             return Err("El plugin no pudo abrir su ventana".into());
         }
-        let r = self.rect().ok_or("Sin tamaño")?;
-        Ok((r.right - r.left, r.bottom - r.top))
+        Ok(())
+    }
+
+    fn medida(&self) -> Option<(i32, i32, bool)> {
+        #[cfg(test)]
+        if super::pruebas::NIEGA.get() > 0 {
+            super::pruebas::NIEGA.set(super::pruebas::NIEGA.get() - 1);
+            return None;
+        }
+        let v = self.vista.borrow().clone()?;
+        let mut r = ViewRect { left: 0, top: 0, right: 0, bottom: 0 };
+        let bien = unsafe { v.getSize(&mut r) } == kResultOk;
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        (bien && w > 0 && h > 0).then(|| (w, h, unsafe { v.canResize() } == kResultOk))
     }
 
     fn estirar_vista(&self, ancho: i32, alto: i32) {

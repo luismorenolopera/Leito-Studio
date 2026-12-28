@@ -16,6 +16,8 @@ x11rb::atom_manager! {
         WM_DELETE_WINDOW,
         _NET_WM_NAME,
         _NET_ACTIVE_WINDOW,
+        _NET_WM_WINDOW_TYPE,
+        _NET_WM_WINDOW_TYPE_DIALOG,
         UTF8_STRING,
     }
 }
@@ -134,13 +136,16 @@ pub struct Ventana {
     m: Manija,
     plugin: Arc<Plugin>,
     cerrada: Cell<bool>,
+    /// Hasta cuándo se le sigue preguntando el tamaño, si no lo ha dicho.
+    sin_medida: Cell<Option<std::time::Instant>>,
 }
 
 impl Ventana {
     /// `duena` es la ventana principal: la del plugin queda siempre encima de ella.
     pub fn abrir(plugin: Arc<Plugin>, titulo: &str, duena: Manija) -> Result<Self, String> {
         let p = pantalla().ok_or("Las ventanas de los plugins necesitan X11 o XWayland")?;
-        let (w, h, estira) = plugin.f.preparar_vista(p.escala).inspect_err(|_| plugin.f.quitar_vista())?;
+        plugin.f.preparar_vista(p.escala).inspect_err(|_| plugin.f.quitar_vista())?;
+        let (w, h, estira) = plugin.f.medida().unwrap_or((PROVISIONAL.0, PROVISIONAL.1, true));
         let (w, h) = (w.clamp(1, 16_000), h.clamp(1, 16_000));
         let crear = || -> Result<Window, Box<dyn std::error::Error>> {
             let v = p.x.generate_id()?;
@@ -151,6 +156,8 @@ impl Ventana {
             p.x.change_property8(PropMode::REPLACE, v, p.atomos._NET_WM_NAME, p.atomos.UTF8_STRING, titulo.as_bytes())?;
             p.x.change_property8(PropMode::REPLACE, v, AtomEnum::WM_CLASS, AtomEnum::STRING, b"leito-studio\0leito-studio\0")?;
             p.x.change_property32(PropMode::REPLACE, v, p.atomos.WM_PROTOCOLS, AtomEnum::ATOM, &[p.atomos.WM_DELETE_WINDOW])?;
+            // Los escritorios de mosaico, como Hyprland, dejan flotar los diálogos en vez de estirarlos.
+            p.x.change_property32(PropMode::REPLACE, v, p.atomos._NET_WM_WINDOW_TYPE, AtomEnum::ATOM, &[p.atomos._NET_WM_WINDOW_TYPE_DIALOG])?;
             if !duena.is_null() {
                 p.x.change_property32(PropMode::REPLACE, v, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, &[id(duena)])?;
             }
@@ -166,23 +173,46 @@ impl Ventana {
         p.abiertas.lock().unwrap().insert(v, Abierta { tam: (w, h), fija: !estira, ..Default::default() });
         plugin.buzon.ventana.store(v as u64, Relaxed);
         // Si algo falla de aquí en adelante, soltar `ventana` deshace todo.
-        let ventana = Ventana { m, plugin, cerrada: Cell::new(false) };
-        let (w, h) = ventana.plugin.f.poner_vista(m)?;
-        medir(m, w, h);
+        let limite = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let ventana = Ventana { m, plugin, cerrada: Cell::new(false), sin_medida: Cell::new(Some(limite)) };
+        ventana.plugin.f.poner_vista(m)?;
+        if !ventana.tomar_medida() {
+            // El tamaño provisional también hay que ponerlo: la ventana todavía no se ha mostrado.
+            medir(m, w, h);
+        }
         let _ = p.x.map_window(v);
         let _ = p.x.sync();
         Ok(ventana)
+    }
+
+    /// Le da a la ventana el tamaño que diga el plugin, si ya lo dice.
+    fn tomar_medida(&self) -> bool {
+        let (Some(p), Some((w, h, estira))) = (pantalla(), self.plugin.f.medida()) else { return false };
+        if let Some(a) = p.abiertas.lock().unwrap().get_mut(&id(self.m)) {
+            a.fija = !estira;
+        }
+        medir(self.m, w, h);
+        self.sin_medida.set(None);
+        true
     }
 
     /// Atiende lo que pasó con la ventana y dice si ya la cerraron. Se llama en cada cuadro.
     pub fn cerrada(&self) -> bool {
         let Some(p) = pantalla() else { return true };
         p.atender();
+        if let Some(limite) = self.sin_medida.get()
+            && !self.tomar_medida()
+            && std::time::Instant::now() > limite
+        {
+            self.sin_medida.set(None);
+        }
         let nuevo = {
             let mut a = p.abiertas.lock().unwrap();
             let Some(a) = a.get_mut(&id(self.m)) else { return true };
             self.cerrada.set(self.cerrada.get() || a.cerrar);
-            a.nuevo.take().inspect(|t| a.tam = *t)
+            // Un escritorio puede estirar aunque se le pida que no; el plugin de tamaño fijo se queda como está.
+            let t = a.nuevo.take().inspect(|t| a.tam = *t);
+            t.filter(|_| !a.fija)
         };
         if let (Some((w, h)), false) = (nuevo, self.cerrada.get()) {
             self.plugin.f.estirar_vista(w, h);

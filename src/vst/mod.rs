@@ -128,13 +128,18 @@ trait Motorcito {
     /// Procesa el bloque en su sitio. `false` si no pudo y el bloque quedó igual.
     fn procesar(&self, b: &mut [[f32; 2]], ev: &[Evento], par: &[(u32, f64)], t: &Transporte, callar: bool, salen: &mut Vec<(u32, f64)>) -> bool;
     fn tiene_ventana(&self) -> bool;
-    /// Tamaño del editor antes de ponerlo, y si se puede estirar.
-    fn preparar_vista(&self, escala: f32) -> Result<(i32, i32, bool), String>;
-    fn poner_vista(&self, padre: Manija) -> Result<(i32, i32), String>;
+    /// Crea el editor, sin mostrarlo todavía.
+    fn preparar_vista(&self, escala: f32) -> Result<(), String>;
+    fn poner_vista(&self, padre: Manija) -> Result<(), String>;
+    /// Tamaño del editor y si se puede estirar. Algunos plugins solo lo saben después de `poner_vista`, o más tarde.
+    fn medida(&self) -> Option<(i32, i32, bool)>;
     fn estirar_vista(&self, ancho: i32, alto: i32);
     fn quitar_vista(&self);
     fn latido(&self) {}
 }
+
+/// El tamaño de una ventana mientras el plugin no dice el suyo.
+const PROVISIONAL: (i32, i32) = (800, 600);
 
 struct Cruce {
     ultimos: Vec<(u32, f64)>,

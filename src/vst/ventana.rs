@@ -71,7 +71,8 @@ impl Ventana {
                 lpszClassName: clase.as_ptr(),
                 ..std::mem::zeroed()
             });
-            let (w, h, estira) = plugin.f.preparar_vista(escala).inspect_err(|_| plugin.f.quitar_vista())?;
+            plugin.f.preparar_vista(escala).inspect_err(|_| plugin.f.quitar_vista())?;
+            let (w, h, estira) = plugin.f.medida().unwrap_or((PROVISIONAL.0, PROVISIONAL.1, true));
             let estilo = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN | if estira { WS_THICKFRAME } else { 0 };
             let hwnd = CreateWindowExW(0, clase.as_ptr(), ancho(titulo).as_ptr(), estilo, CW_USEDEFAULT, CW_USEDEFAULT, w, h, duena, null_mut(), modulo, null());
             if hwnd.is_null() {
@@ -83,8 +84,10 @@ impl Ventana {
             let v = Ventana { h: hwnd, datos: Box::new(Datos { plugin: plugin.clone(), cerrada: Cell::new(false), lista: Cell::new(false) }) };
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, &*v.datos as *const Datos as isize);
             medir(hwnd, w, h);
-            let (w, h) = plugin.f.poner_vista(hwnd)?;
-            medir(hwnd, w, h);
+            plugin.f.poner_vista(hwnd)?;
+            if let Some((w, h, _)) = plugin.f.medida() {
+                medir(hwnd, w, h);
+            }
             v.datos.lista.set(true);
             ShowWindow(hwnd, SW_SHOW);
             Ok(v)

@@ -447,18 +447,17 @@ impl Motorcito for V2 {
         self.banderas() & CON_VENTANA != 0
     }
 
-    fn preparar_vista(&self, _: f32) -> Result<(i32, i32, bool), String> {
-        if !self.tiene_ventana() {
-            return Err("Este plugin no tiene ventana".into());
-        }
-        // Algunos solo saben su tamaño después de abrir.
-        let (w, h) = self.rect().filter(|r| r.0 > 0 && r.1 > 0).unwrap_or((640, 400));
-        Ok((w, h, false))
+    fn preparar_vista(&self, _: f32) -> Result<(), String> {
+        if self.tiene_ventana() { Ok(()) } else { Err("Este plugin no tiene ventana".into()) }
     }
 
-    fn poner_vista(&self, padre: Manija) -> Result<(i32, i32), String> {
+    fn poner_vista(&self, padre: Manija) -> Result<(), String> {
         self.mandar(op::VER, 0, 0, padre, 0.0);
-        self.rect().filter(|r| r.0 > 0 && r.1 > 0).ok_or_else(|| "El plugin no pudo abrir su ventana".into())
+        Ok(())
+    }
+
+    fn medida(&self) -> Option<(i32, i32, bool)> {
+        self.rect().filter(|r| r.0 > 0 && r.1 > 0).map(|(w, h)| (w, h, false))
     }
 
     fn estirar_vista(&self, _: i32, _: i32) {}
