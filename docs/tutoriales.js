@@ -63,16 +63,22 @@ class Pasos {
       if (!p) return;
       e.target.releasePointerCapture && e.target.hasPointerCapture(e.pointerId) && e.target.releasePointerCapture(e.pointerId);
       const borra = e.button === 2 || this.borrador;
-      pinta = { f: p[0], v: borra ? false : !this.datos[p[0]][p[1]], borra };
+      pinta = { f: p[0], k: p[1], v: borra ? false : !this.datos[p[0]][p[1]], borra };
       pintados = 0;
       this.poner(...p, pinta.v, pinta.borra ? 'borrar' : 'clic');
       pintados++;
     });
     caja.addEventListener('pointermove', (e) => {
       const p = pinta && cuadro(e);
-      if (!p || p[0] !== pinta.f || this.datos[p[0]][p[1]] === pinta.v) return;
-      pintados++;
-      this.poner(...p, pinta.v, pinta.borra ? 'borrar' : pinta.v && pintados >= 4 ? 'arrastrar' : 'clic');
+      if (!p || p[0] !== pinta.f || p[1] === pinta.k) return;
+      // Con un movimiento rápido el puntero se salta cuadros: se llenan los del medio.
+      const paso = Math.sign(p[1] - pinta.k);
+      while (pinta.k !== p[1]) {
+        pinta.k += paso;
+        if (this.datos[pinta.f][pinta.k] === pinta.v) continue;
+        pintados++;
+        this.poner(pinta.f, pinta.k, pinta.v, pinta.borra ? 'borrar' : pinta.v && pintados >= 4 ? 'arrastrar' : 'clic');
+      }
     });
     window.addEventListener('pointerup', () => (pinta = null));
     window.addEventListener('pointercancel', () => (pinta = null));
