@@ -407,36 +407,31 @@ fn los_instalados_funcionan() {
         assert!(pico(&a[..24000]) > 0.01 && pico(&a) < 4.0);
         assert!(pico(&a[a.len() - 2000..]) < 0.01, "quedó algo sonando");
 
-        // En Linux, Surge XT Effects publica sus valores iniciales un momento después de abrirse, desde su propio
-        // hilo, y borraría lo que se cambie antes.
-        for _ in 0..10 {
+        // Como en el programa: el audio y la pantalla siguen andando. Hay plugins que publican sus valores así,
+        // un momento después de abrirse.
+        let andar = |p: &Arc<Plugin>| {
             pantalla::bombear();
-            v.atender();
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
+            for _ in 0..8 {
+                p.procesar(&mut [[0.0; 2]; BLOQUE], &[], &[], &Transporte { tempo: 120.0, ..Default::default() });
+            }
+            p.atender();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        (0..15).for_each(|_| andar(&v));
         // Un parámetro cambiado sobrevive a guardar y abrir.
         let todos = v.params();
         let sirve = |x: &&ParamPlugin| x.pasos == 0;
         let k = todos.iter().filter(sirve).find(|x| v.valor(x.id) > 0.0).or_else(|| todos.iter().find(sirve)).unwrap().clone();
         v.poner(k.id, 0.3);
+        andar(&v);
         let quedo = v.valor(k.id);
+        assert!((quedo - 0.3).abs() < 0.1, "{} no se dejó mover: {quedo}", k.nombre);
         let e = v.estado();
         let otro = Plugin::crear(&f, &e, FS as f32, false).unwrap();
         println!("  estado de {} bytes; {}: {} y vuelve {}", e.len(), k.nombre, quedo, otro.valor(k.id));
         assert!((otro.valor(k.id) - quedo).abs() < 1e-3);
-        // Hay plugins que publican sus valores un momento después de abrirse, desde su propio hilo.
-        let comparar = || v.params().iter().filter(|x| (v.valor(x.id) - otro.valor(x.id)).abs() > 1e-3).map(|x| x.nombre.clone()).collect::<Vec<_>>();
-        let mut distintos = comparar();
-        for _ in 0..40 {
-            if distintos.is_empty() {
-                break;
-            }
-            pantalla::bombear();
-            v.atender();
-            otro.atender();
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            distintos = comparar();
-        }
+        (0..15).for_each(|_| (andar(&v), andar(&otro)).0);
+        let distintos = v.params().iter().filter(|x| (v.valor(x.id) - otro.valor(x.id)).abs() > 1e-3).map(|x| format!("{}: {} y {}", x.nombre, v.valor(x.id), otro.valor(x.id))).collect::<Vec<_>>();
         assert!(distintos.is_empty(), "no volvieron igual: {distintos:?}");
 
         for vuelta in 0..2 {
