@@ -91,6 +91,8 @@ main > .portada { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9r
 #leito.orejas #orejas { animation: orejas 0.14s ease-out; }
 #leito #ojos { transform-origin: 256px 262px; }
 #leito.ojos #ojos { animation: ojos 0.22s ease-out; }
+#leito.luz #audifonos rect:nth-last-child(-n + 2) { fill: #fff7d6; }
+.mesa-portada button[aria-pressed='true']:not(.paso) { background: var(--activo); }
 @keyframes cabeza { 25% { transform: translateY(3.5%) rotate(-2deg) scaleY(0.97); } }
 @keyframes orejas { 40% { transform: scaleY(1.05) translateY(-5px); } }
 @keyframes ojos { 40% { transform: scaleY(0.08); } }
@@ -282,5 +284,5 @@ footer b { color: var(--claro); margin-right: 0.6rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before { animation: none !important; transition: none !important; }
+  :not(#leito.baila, #leito.baila *), *::before { animation: none !important; transition: none !important; }
 }

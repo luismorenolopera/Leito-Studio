@@ -4,7 +4,9 @@
 /** Leito baila lo que suena: cabeza con el bombo, ojos con el aplauso, orejas con el resto. */
 const Gato = (() => {
   const svg = $('#leito');
+  // Si el sistema pide menos animaciones, solo se encienden los audífonos, a menos que la persona pida el baile.
   const quieto = matchMedia('(prefers-reduced-motion: reduce)');
+  let apagar;
   const mover = (clase) => {
     svg.classList.remove(clase);
     void svg.getBoundingClientRect();
@@ -12,11 +14,27 @@ const Gato = (() => {
   };
   return {
     bailar(k, golpes) {
-      if (k < 0) return svg.classList.remove('cabeza', 'ojos', 'orejas');
-      if (quieto.matches) return;
+      if (k < 0) return svg.classList.remove('cabeza', 'ojos', 'orejas', 'luz');
+      if (golpes.includes('bombo')) {
+        svg.classList.add('luz');
+        clearTimeout(apagar);
+        apagar = setTimeout(() => svg.classList.remove('luz'), 160);
+      }
+      if (quieto.matches && !svg.classList.contains('baila')) return;
       if (golpes.includes('bombo')) mover('cabeza');
       if (golpes.includes('aplauso')) mover('ojos');
       if (golpes.includes('charles') || golpes.includes('guacharaca')) mover('orejas');
+    },
+    /** Botón para quien tiene las animaciones apagadas; null si no hace falta. */
+    boton() {
+      if (!quieto.matches) return '';
+      const b = crear('<button type="button" aria-pressed="false">Que Leito baile</button>');
+      b.addEventListener('click', () => {
+        const si = svg.classList.toggle('baila');
+        b.setAttribute('aria-pressed', si);
+        if (si && !Sonido.algoSuena()) ritmo.boton.alternar();
+      });
+      return b;
     },
   };
 })();
@@ -31,7 +49,7 @@ const ritmo = new Pasos(
   ],
   { inicio: ['x...x...x...x...', '....x.......x...', 'x.xxx.xxx.xxx.xx'], alPaso: (k, g) => Gato.bailar(k, g) },
 );
-$('.mesa-barra', portada).append(ritmo.boton, crear('<span class="tenue">98 ppm</span>'));
+$('.mesa-barra', portada).append(ritmo.boton, crear('<span class="tenue">98 ppm</span>'), Gato.boton());
 
 // La barra de arriba manda sobre lo que esté sonando, como en el programa.
 {
