@@ -35,11 +35,18 @@ fn fichas() -> &'static [Ficha; 3] {
 
 /// Compila un plugin de los que vienen con el programa y devuelve dónde quedó.
 fn propio(paquete: &str, nombre: &str) -> PathBuf {
+    // Una sola vez: reescribir el archivo mientras otra prueba lo tiene cargado tumba el proceso en Linux.
+    static LISTOS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+    let mut listos = LISTOS.lock().unwrap_or_else(|e| e.into_inner());
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR"));
-    assert!(std::process::Command::new(env!("CARGO")).current_dir(raiz).args(["build", "--release", "-q", "-p", paquete]).status().unwrap().success());
     let ruta = raiz.join("target/release").join(format!("{nombre}.vst3"));
+    if listos.contains(&ruta) {
+        return ruta;
+    }
+    assert!(std::process::Command::new(env!("CARGO")).current_dir(raiz).args(["build", "--release", "-q", "-p", paquete]).status().unwrap().success());
     let p = paquete.replace('-', "_");
     let _ = std::fs::copy(raiz.join("target/release").join(if cfg!(windows) { format!("{p}.dll") } else { format!("lib{p}.so") }), &ruta);
+    listos.push(ruta.clone());
     ruta
 }
 
