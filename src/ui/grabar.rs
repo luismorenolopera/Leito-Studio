@@ -28,7 +28,18 @@ struct EnCurso {
     acabo: Option<Instant>,
 }
 
+/// Para saber si la salida sigue viva.
+pub struct VigiaSalida {
+    latidos: u32,
+    desde: Instant,
+    /// Desde cuándo no hay que reabrirla.
+    sana: Instant,
+    intentos: u32,
+    pub reaperturas: u32,
+}
+
 pub struct Estado {
+    pub vigia: VigiaSalida,
     pub abierta: bool,
     ajustes: Ajustes,
     guardar: bool,
@@ -53,6 +64,7 @@ impl Estado {
     /// `leer` es falso en las pruebas: ni usan ni cambian los ajustes de la persona.
     pub fn nuevo(leer: bool) -> Self {
         Estado {
+            vigia: VigiaSalida { latidos: 0, desde: Instant::now(), sana: Instant::now(), intentos: 0, reaperturas: 0 },
             abierta: false,
             ajustes: if leer { Ajustes::leer() } else { Ajustes::default() },
             guardar: leer,
@@ -197,21 +209,69 @@ impl App {
         }
     }
 
+    /// Una vez por cuadro: si la tarjeta deja de pedir audio, la vuelve a abrir y sigue donde iba.
+    pub(super) fn vigilar_salida(&mut self) {
+        const QUIETA: Duration = Duration::from_millis(1500);
+        let ahora = self.tablero.latidos.load(Relaxed);
+        let v = &mut self.grab.vigia;
+        if ahora != v.latidos {
+            // Se da por sana cuando lleva un rato andando.
+            if v.desde.elapsed() < QUIETA && v.sana.elapsed() > Duration::from_secs(5) {
+                v.intentos = 0;
+            }
+            (v.latidos, v.desde) = (ahora, Instant::now());
+            return;
+        }
+        // Si está calculando un bloque no se detuvo: va lenta, o un plugin se demora.
+        let espera = if v.intentos < 3 { QUIETA } else { Duration::from_secs(6) };
+        if self.audio.is_err() || v.desde.elapsed() < espera || self.tablero.ocupado.load(Relaxed) {
+            return;
+        }
+        v.intentos += 1;
+        v.reaperturas += 1;
+        (v.desde, v.sana) = (Instant::now(), Instant::now());
+        let intentos = v.intentos;
+        let causa = crate::motor::salida::ULTIMO_ERROR.lock().unwrap().take();
+        eprintln!("La salida de audio se detuvo ({}); se abre otra vez", causa.as_deref().unwrap_or("sin aviso"));
+        if self.grab.curso.is_some() {
+            // Lo grabado hasta aquí se conserva.
+            self.recoger();
+        }
+        let (tocaba, pos) = (self.tocando(), self.posicion().max(0.0) as u32);
+        self.reabrir_salida();
+        if tocaba && self.audio.is_ok() {
+            self.mandar(Orden::IrA(pos));
+            self.mandar(Orden::Tocar);
+        }
+        if intentos == 3 {
+            let equipo = self.audio.as_ref().map_or(String::new(), |a| a.equipo.clone());
+            self.avisar(format!("«{equipo}» no está recibiendo audio. Elige otra Salida en Audio o, en Linux, únela a un equipo en Conexiones."), true);
+        }
+    }
+
     /// Cambia la tarjeta de sonido por la que se oye el programa.
     fn cambiar_salida(&mut self, id: Option<String>) {
         self.grab.ajustes.salida = id;
         self.guardar_ajustes();
-        // La frecuencia puede ser otra: los plugins se abren de nuevo, con lo que tengan ahora.
-        let igual = self.base == self.proy;
-        self.plug.estante.capturar(&mut self.proy);
-        if igual {
-            self.base = self.proy.clone();
-        }
-        self.plug.estante.vaciar();
+        self.reabrir_salida();
+    }
+
+    fn reabrir_salida(&mut self) {
+        let antes = self.audio.as_ref().map_or(0.0, |a| a.fs);
         self.audio = Err("Cambiando de equipo".into());
         self.tablero.tocando.store(false, Relaxed);
         self.audio = Audio::abrir(self.grab.salida(), self.banco.instantanea(&self.proy), self.tablero.clone());
         self.enviado = None;
+        if self.audio.as_ref().map_or(0.0, |a| a.fs) != antes {
+            // Con otra frecuencia los plugins se abren de nuevo, con lo que tengan ahora.
+            let igual = self.base == self.proy;
+            self.plug.estante.capturar(&mut self.proy);
+            if igual {
+                self.base = self.proy.clone();
+            }
+            self.plug.estante.vaciar();
+        }
+        self.grab.vigia.desde = Instant::now();
         match &self.audio {
             Ok(a) => *self.ordenes_midi.lock().unwrap() = Some(a.ordenes.clone()),
             Err(e) => self.avisar(format!("Sin audio: {e}"), true),

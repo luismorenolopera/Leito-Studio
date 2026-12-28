@@ -90,6 +90,10 @@ pub struct Tablero {
     pub inicio: AtomicU64,
     /// Qué parte de la reamplificación va, de 0 a 1. Pasa de 1 cuando terminó.
     pub reamplificado: AtomicU32,
+    /// Bloques que ha pedido la tarjeta de sonido. Si deja de subir, la salida se detuvo.
+    pub latidos: AtomicU32,
+    /// El hilo de audio está calculando un bloque ahora mismo.
+    pub ocupado: AtomicBool,
 }
 
 impl Tablero {
@@ -106,6 +110,8 @@ impl Tablero {
             pos_alcance: AtomicUsize::new(0),
             inicio: AtomicU64::new(0),
             reamplificado: AtomicU32::new(0),
+            latidos: AtomicU32::new(0),
+            ocupado: AtomicBool::new(false),
         }
     }
 }

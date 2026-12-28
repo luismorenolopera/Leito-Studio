@@ -5,6 +5,9 @@ use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 use std::sync::mpsc::{Receiver, sync_channel};
 
+/// Lo último que falló en la salida, para poder contarlo.
+pub static ULTIMO_ERROR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
 pub struct Audio {
     _flujo: cpal::Stream,
     pub ordenes: SyncSender<Orden>,
@@ -98,6 +101,7 @@ fn crear<T: SizedSample + FromSample<f32>>(
             config,
             move |datos: &mut [T], info: &cpal::OutputCallbackInfo| {
                 let inicio = std::time::Instant::now();
+                tablero.ocupado.store(true, Relaxed);
                 let sonaba = motor.tocando;
                 let mut empieza = false;
                 while let Ok(o) = ordenes.try_recv() {
@@ -139,9 +143,14 @@ fn crear<T: SizedSample + FromSample<f32>>(
                 let carga = inicio.elapsed().as_secs_f32() / (cuadros.max(1) as f32 / fs);
                 let previa = leer(&tablero.carga);
                 tablero.carga.store((previa + (carga - previa) * 0.05).to_bits(), Relaxed);
+                tablero.latidos.fetch_add(1, Relaxed);
+                tablero.ocupado.store(false, Relaxed);
             },
-            |e| eprintln!("Audio: {e}"),
-            None,
+            |e| {
+                eprintln!("Audio: {e}");
+                *ULTIMO_ERROR.lock().unwrap() = Some(e.to_string());
+            },
+            crate::grabacion::LIMITE,
         )
         .map_err(|e| e.to_string())
 }

@@ -1001,6 +1001,7 @@ impl eframe::App for App {
         }
 
         self.atender_plugins();
+        self.vigilar_salida();
         self.atender_grabacion();
         self.atender_conexiones();
         self.atajos(&ctx);

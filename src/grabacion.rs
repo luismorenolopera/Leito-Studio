@@ -15,6 +15,10 @@ pub fn reloj() -> u64 {
     CERO.elapsed().as_nanos() as u64
 }
 
+/// Cuánto espera el sistema por la tarjeta antes de revisar cómo está. Sin esto, en Linux un corte que no se avise
+/// deja el audio detenido para siempre.
+pub const LIMITE: Option<Duration> = if cfg!(target_os = "linux") { Some(Duration::from_millis(500)) } else { None };
+
 /// Canales que se graban juntos, contando desde 0. Si son el mismo, la toma es mono.
 pub type Par = (usize, usize);
 
@@ -273,7 +277,7 @@ where
             r.bloque(datos.iter().map(|v| limpio(f32::from_sample(*v))), datos.len() / r.canales, cuando);
         },
         |e| eprintln!("Entrada de audio: {e}"),
-        None,
+        LIMITE,
     )
     .map_err(explicar)
 }

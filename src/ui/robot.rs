@@ -400,6 +400,18 @@ fn pasos_conexiones() -> Vec<Paso> {
     ]
 }
 
+/// El compás por el que va, contando lo que haga falta para entender una falla.
+fn estado_audio(a: &App) -> f32 {
+    let c = a.posicion() / COMPAS as f32;
+    println!("      compás {c:.2}, tocando {}, nivel {:.2}, {} bloques, {} reaperturas", a.tocando(), a.niveles[0][0], a.tablero.latidos.load(Relaxed), a.grab.vigia.reaperturas);
+    c
+}
+
+fn bloque_pipewire(n: &str) {
+    let r = std::process::Command::new("pw-metadata").args(["-n", "settings", "0", "clock.force-quantum", n]).output();
+    println!("      bloques de {n}: {}", r.is_ok_and(|r| r.status.success()));
+}
+
 /// Con `LEITO_PIPEWIRE=1`, en un Linux con PipeWire y una GP-150 de verdad o simulada: la cablea.
 fn pasos_pipewire() -> Vec<Paso> {
     use Paso::*;
@@ -426,6 +438,40 @@ fn pasos_pipewire() -> Vec<Paso> {
             }
             hay == quiere && hay.len() == 10
         }),
+        Hacer(|a| {
+            let c = std::mem::take(&mut a.proy.conexiones);
+            a.reemplazar(Proyecto { conexiones: c, ..demo::cancion() }, None);
+            a.poner_modo(true);
+            a.mandar(Orden::IrA(4 * COMPAS));
+        }),
+        Segundos(1.0),
+        Tecla(Key::F8, Modifiers::NONE),
+        Segundos(4.0),
+        Comprobar("graba por la GP-150 mientras avanza la canción", |a| estado_audio(a) > 4.8 && a.grab.grabando().is_some_and(|s| s > 2.0)),
+        Tecla(Key::F8, Modifiers::NONE),
+        Segundos(1.0),
+        Comprobar("queda la toma", |a| a.proy.canales.len() > demo::cancion().canales.len()),
+        Hacer(|a| {
+            a.mandar(Orden::IrA(4 * COMPAS));
+        }),
+        Tecla(Key::Space, Modifiers::NONE),
+        Segundos(3.0),
+        Comprobar("después de grabar, el arreglo suena y avanza", |a| estado_audio(a) > 4.8 && a.niveles[0][0] > 0.05),
+        // Al abrirse otros programas, PipeWire cambia el tamaño de los bloques.
+        Hacer(|_| bloque_pipewire("8192")),
+        Segundos(4.0),
+        Hacer(|a| {
+            a.mandar(Orden::IrA(4 * COMPAS));
+        }),
+        Segundos(3.0),
+        Comprobar("sigue con bloques grandes", |a| estado_audio(a) > 4.8),
+        Hacer(|_| bloque_pipewire("64")),
+        Segundos(4.0),
+        Hacer(|a| {
+            a.mandar(Orden::IrA(4 * COMPAS));
+        }),
+        Segundos(3.0),
+        Comprobar("y con bloques chicos", |a| estado_audio(a) > 4.8),
     ]
 }
 
