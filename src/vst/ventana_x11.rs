@@ -14,6 +14,8 @@ x11rb::atom_manager! {
     Atomos: Galletas {
         WM_PROTOCOLS,
         WM_DELETE_WINDOW,
+        WM_STATE,
+        _NET_SUPPORTING_WM_CHECK,
         _NET_WM_NAME,
         _NET_ACTIVE_WINDOW,
         _NET_WM_WINDOW_TYPE,
@@ -107,6 +109,24 @@ impl Pantalla {
         }
     }
 
+    /// Muestra la ventana y espera a que el escritorio la reciba. yabridge busca esa señal al abrir un plugin de
+    /// Windows, para saber dónde está la ventana; sin ella puede correr los clics de lugar.
+    fn mostrar(&self, w: Window) {
+        let tiene = |w: Window, a: Atom| self.x.get_property(false, w, a, AtomEnum::ANY, 0, 1).ok().and_then(|r| r.reply().ok()).is_some_and(|r| r.type_ != 0);
+        let _ = self.x.map_window(w);
+        let _ = self.x.sync();
+        // Sin un escritorio que las administre no hay a quién esperar.
+        if !tiene(self.raiz, self.atomos._NET_SUPPORTING_WM_CHECK) {
+            return;
+        }
+        for _ in 0..40 {
+            if tiene(w, self.atomos.WM_STATE) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     fn limites(&self, w: Window, t: (i32, i32), fija: bool) {
         let mut h = WmSizeHints::new();
         if fija {
@@ -175,13 +195,11 @@ impl Ventana {
         // Si algo falla de aquí en adelante, soltar `ventana` deshace todo.
         let limite = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let ventana = Ventana { m, plugin, cerrada: Cell::new(false), sin_medida: Cell::new(Some(limite)) };
+        // Con el tamaño que se sepa hasta ahora.
+        medir(m, w, h);
+        p.mostrar(v);
         ventana.plugin.f.poner_vista(m)?;
-        if !ventana.tomar_medida() {
-            // El tamaño provisional también hay que ponerlo: la ventana todavía no se ha mostrado.
-            medir(m, w, h);
-        }
-        let _ = p.x.map_window(v);
-        let _ = p.x.sync();
+        ventana.tomar_medida();
         Ok(ventana)
     }
 
